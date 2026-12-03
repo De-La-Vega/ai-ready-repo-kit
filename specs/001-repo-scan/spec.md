@@ -100,7 +100,7 @@ score, check results, and recommendations.
 - **Directory is not under version control**: it is scanned normally.
 - **Path is a subdirectory of a repository**: it is treated as the root; parents are not inspected.
 - **Both CLAUDE.md and AGENTS.md exist**: a topic counts if either file covers it.
-- **Instruction file is empty or whitespace only**: it counts as absent.
+- **Instruction file is empty or contains only whitespace or HTML comments**: it counts as absent.
 - **A configuration file is malformed or unreadable**: checks that need it fail with a reason, and
   the remaining checks still run.
 - **A configuration file or directory has no entries** (for example, no hooks or no servers): the
@@ -156,10 +156,6 @@ score, check results, and recommendations.
   Other project files MUST NOT be used as command sources in the first version. Commands documented
   in an instruction file MUST count for any ecosystem covered by the documented patterns. Recognized
   names and command patterns MUST be documented.
-- **FR-020**: The scan MUST follow `@path` imports in `CLAUDE.md` and `.claude/CLAUDE.md`, including
-  nested imports, resolving each path relative to the file that contains it. Each file MUST be read
-  at most once. Missing files, files outside the scanned directory, and `@path` text inside code
-  MUST be skipped without failing the scan. Ordinary Markdown links MUST NOT be followed.
 - **FR-007**: Test files MUST be detected anywhere under the path by documented common naming
   conventions, excluding version control data, installed dependencies, and build output.
 - **FR-008**: CI detection MUST support GitHub Actions, GitLab CI, CircleCI, Jenkins, Azure
@@ -167,6 +163,10 @@ score, check results, and recommendations.
 - **FR-009**: Each check result MUST include a stable id, title, status (pass, partial, or fail),
   earned and maximum points, and a short explanation of what was or was not found. Only completeness
   can be partial; it is partial at 3–12 points.
+- **FR-020**: The scan MUST follow `@path` imports in `CLAUDE.md` and `.claude/CLAUDE.md`, including
+  nested imports, resolving each path relative to the file that contains it. Each file MUST be read
+  at most once. Absolute paths, `~` paths, missing files, files outside the scanned directory, and `@path` text inside code
+  MUST be skipped without failing the scan. Ordinary Markdown links MUST NOT be followed.
 
 **Score and recommendations**
 
@@ -179,14 +179,17 @@ score, check results, and recommendations.
 
 **Output**
 
-- **FR-013**: The default output MUST be a readable terminal report with the score, all check
-  results, and recommendations. It MUST remain understandable without color.
+- **FR-013**: The default output MUST be a terminal report that shows the score, then one line per
+  check with its status as a word, points, and explanation, then numbered recommendations. No
+  information may be conveyed by color alone.
 - **FR-014**: With `--json`, stdout MUST contain exactly one JSON document with a format version,
   tool version, scanned path as entered, score, check results, and recommendations.
 - **FR-015**: With `--json`, a failed scan or incorrect usage MUST write one JSON error document to
-  stdout in addition to the readable message on stderr.
+  stdout in addition to the readable message on stderr. Combining `--json` with `--help` or
+  `--version` is incorrect usage.
 - **FR-016**: Identical repository content, options, and tool version MUST produce identical output.
-- **FR-017**: Errors MUST be clear, go to stderr, and contain no stack trace by default.
+- **FR-017**: Error messages MUST name the problem and the affected path, argument, or option, go to
+  stderr, and contain no stack trace by default.
 - **FR-018**: Reports MUST NOT include values from configuration files, such as tokens or environment
   variables.
 - **FR-019**: User documentation MUST describe the command, checks, scoring, recognized terms and
@@ -206,7 +209,7 @@ score, check results, and recommendations.
 
 - **SC-001**: A tech lead gets a complete report with one command and no prior configuration.
 - **SC-002**: A repository with 10,000 files, excluding ignored directories, is assessed in under
-  5 seconds on a typical developer laptop.
+  5 seconds on a laptop with 4 CPU cores, 8 GB of memory, and an SSD.
 - **SC-003**: In a trial with five tech leads, at least four identify the three most valuable setup
   steps within two minutes of seeing the report.
 - **SC-004**: For every report, the score plus all recommendation points equals 100.

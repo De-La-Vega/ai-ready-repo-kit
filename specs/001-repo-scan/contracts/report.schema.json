@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ai-ready scan --json output",
+  "oneOf": [{ "$ref": "#/$defs/report" }, { "$ref": "#/$defs/error" }],
+  "$defs": {
+    "report": {
+      "type": "object",
+      "required": ["schemaVersion", "toolVersion", "path", "score", "checks", "recommendations"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "toolVersion": { "type": "string" },
+        "path": { "type": "string" },
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "checks": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/check" }
+        },
+        "recommendations": { "type": "array", "items": { "$ref": "#/$defs/recommendation" } }
+      },
+      "not": { "required": ["error"] }
+    },
+    "check": {
+      "type": "object",
+      "required": ["id", "title", "status", "points", "maxPoints", "summary"],
+      "properties": {
+        "id": { "$ref": "#/$defs/checkId" },
+        "title": { "type": "string" },
+        "status": { "enum": ["pass", "partial", "fail"] },
+        "points": { "type": "integer", "minimum": 0 },
+        "maxPoints": { "type": "integer", "minimum": 1 },
+        "summary": { "type": "string" }
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "required": ["checkId", "action", "reason", "points"],
+      "properties": {
+        "checkId": { "$ref": "#/$defs/checkId" },
+        "action": { "type": "string" },
+        "reason": { "type": "string" },
+        "points": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "checkId": {
+      "enum": [
+        "agent-instructions",
+        "instruction-completeness",
+        "build-command",
+        "test-command",
+        "lint-command",
+        "tests",
+        "ci",
+        "claude-settings",
+        "claude-hooks",
+        "mcp",
+        "skills",
+        "subagents"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": ["schemaVersion", "toolVersion", "error"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "toolVersion": { "type": "string" },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": ["PATH_NOT_FOUND", "NOT_A_DIRECTORY", "PATH_UNREADABLE", "USAGE", "INTERNAL"]
+            },
+            "message": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
