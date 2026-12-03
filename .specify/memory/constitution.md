@@ -15,7 +15,9 @@ surface at compile time rather than in a user's report.
 - Every function MUST be exercised by at least one Vitest test that asserts its behavior, either
   directly or through the public API that calls it.
 - Every scanner rule MUST have at least one positive and one negative test case.
-- Scanner tests MUST run on in-memory fixtures, not the real disk.
+- Scanner tests MUST run on in-memory fixtures, not the real disk. Only tests of the disk adapter and
+  tests that start the CLI process MAY use the real disk, and any files they write MUST be in temporary
+  directories.
 - A change that adds or alters a function MUST include the corresponding tests.
 
 Rationale: a score is only useful if each rule behind it is proven to behave as described.
@@ -26,7 +28,9 @@ Rationale: a score is only useful if each rule behind it is proven to behave as 
   meets the need.
 - Each new dependency MUST be justified in the pull request description, including the
   alternative considered.
-- Dependencies MUST be added to the package that uses them, not to the workspace root.
+- Dependencies MUST be added to the package that uses them, not to the workspace root. Only
+  development tools shared by the whole workspace (such as the compiler, linter, and test runner) MAY
+  be in the root. Runtime dependencies MUST NOT be in the root.
 
 Rationale: fewer dependencies mean faster installs, a smaller supply-chain surface, and less upkeep.
 
@@ -87,4 +91,4 @@ Rationale: scripts, CI jobs, and AI agents consume this output and must be able 
   principles. A deviation MUST be documented with its justification and the simpler alternative
   rejected, and MUST be approved by the maintainer before merge.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-03 | **Last Amended**: 2026-12-03
+**Version**: 1.1.0 | **Ratified**: 2026-12-03 | **Last Amended**: 2026-12-03

@@ -40,7 +40,8 @@ apps/web/        Vite + React dashboard: visualizes reports produced by core
 - Keep scanner functions pure where possible: access the filesystem through an abstraction
   so tests run on in-memory fixtures, not the real disk.
 - ESM, named exports only, no default exports.
-- Avoid unnecessary dependencies; add new ones to the specific package, not the root.
+- Avoid unnecessary dependencies; add new ones to the specific package, not the root. Only shared
+  development tools (compiler, linter, test runner) live in the root.
 - CLI errors: a clear message to stderr and a non-zero exit code, no stack trace by default.
 - All code, comments, docs, and commit messages are in English.
 
