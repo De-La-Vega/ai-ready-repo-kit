@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@ai-ready/core": ["./packages/core/src/index.ts"]
+    }
+  },
+  "include": ["vitest.config.ts", "packages/*/vitest.config.ts", "packages/*/src/**/*.ts"]
+}
