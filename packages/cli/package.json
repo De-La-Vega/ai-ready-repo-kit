@@ -1,0 +1,17 @@
+{
+  "name": "@ai-ready/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "ai-ready": "dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "pnpm --filter @ai-ready/cli... build && vitest run"
+  },
+  "dependencies": {
+    "@ai-ready/core": "workspace:*",
+    "commander": "^15.1.0"
+  }
+}
