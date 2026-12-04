@@ -37,4 +37,19 @@ describe("ScanError", () => {
 
     expect(error.cause).toBe(cause);
   });
+
+  it("has no cause when none is given", () => {
+    const error = new ScanError("PATH_NOT_FOUND", "repo");
+
+    expect(error.cause).toBeUndefined();
+  });
+
+  it("is thrown as a ScanError with its message", () => {
+    const scan = (): never => {
+      throw new ScanError("NOT_A_DIRECTORY", "README.md");
+    };
+
+    expect(scan).toThrow(ScanError);
+    expect(scan).toThrow("Not a directory: README.md");
+  });
 });
