@@ -2,9 +2,9 @@
 
 Baseline for comparing ticket-to-merge speed after batching and parallel work.
 
-| Date | Ticket | Method | Minutes to merge | Review rounds | fix-after-ai commits |
-|---|---|---|---|---|---|
-| 2026-12-04 | KIT-5 (Phase 1: KIT-5..KIT-11, PR #1) | `/ticket` in one session | 1108 | 0 | 0 |
+| Date       | Ticket                                | Method                   | Minutes to merge | Review rounds | fix-after-ai commits |
+| ---------- | ------------------------------------- | ------------------------ | ---------------- | ------------- | -------------------- |
+| 2026-12-04 | KIT-5 (Phase 1: KIT-5..KIT-11, PR #1) | `/ticket` in one session | 1108             | 0             | 0                    |
 
 Notes:
 
