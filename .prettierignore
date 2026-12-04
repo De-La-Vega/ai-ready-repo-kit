@@ -1,0 +1,7 @@
+# Generated
+pnpm-lock.yaml
+
+# Spec Kit artifacts and vendored files
+specs/
+.specify/
+.claude/skills/speckit-*/
