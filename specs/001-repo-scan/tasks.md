@@ -108,7 +108,7 @@ negative test.
 - [ ] T040 [US1] Implement `run(argv, io)` with commander in `packages/cli/src/run.ts`, mapping usage errors to 2 and scan or unexpected errors to 1, export it from `packages/cli/src/index.ts`, and make T019 pass (depends on T039)
 - [ ] T041 [US1] Implement process wiring in `packages/cli/src/bin.ts` with a shebang and `process.exitCode`, and start the built CLI in `packages/cli/src/bin.test.ts`; the test fails with a message to run `pnpm build` when `dist/bin.js` is missing (depends on T040)
 
-**Checkpoint**: The MVP works from the terminal and can be demonstrated, but not merged or released
+**Checkpoint**: The MVP works from the terminal and can be demonstrated and merged, but not released
 
 ---
 
@@ -181,8 +181,9 @@ Setup → Foundational → US1 (MVP) → US2 → US3 → Polish
 - **US2** extends the rules and text report from US1.
 - **US3** technically needs only US1, but follows US2 because the JSON contract requires
   `recommendations`.
-- **Merge gate**: do not merge to `main` or release before T058 is complete. Earlier checkpoints are
-  for validation only, because the constitution requires `--json` and README updates with CLI output.
+- **Release gate**: do not release before T058 is complete, because the constitution requires
+  `--json` and README updates with CLI output. Each phase may be merged to `main` once its pull
+  request passes `pnpm build`, `pnpm lint`, and `pnpm test`.
 
 ### Within Each User Story
 
