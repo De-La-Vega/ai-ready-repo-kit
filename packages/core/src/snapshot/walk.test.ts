@@ -99,6 +99,17 @@ describe("walk", () => {
     await expect(walk(fs)).resolves.toEqual(["a.md"]);
   });
 
+  it("walks a directory with more subdirectories than the runtime's argument limit", async () => {
+    const width = 200_000;
+    const tree = Object.fromEntries(
+      Array.from({ length: width }, (_, index) => [`d${String(index)}/f`, ""]),
+    );
+
+    const files = await walk(createMemoryFs(tree));
+
+    expect(files).toHaveLength(width);
+  }, 30_000);
+
   it("returns no files for an empty or unreadable root", async () => {
     const unreadable: RepoFs = {
       readDir: () => Promise.resolve({ status: "unreadable" }),

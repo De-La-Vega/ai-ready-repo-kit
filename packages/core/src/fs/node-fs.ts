@@ -13,9 +13,10 @@ const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLO
 
 /**
  * Creates a RepoFs over a directory on disk. Every read resolves the real path and refuses
- * targets outside the real root. A file read is bound to the checked file: after opening, the
- * checked path must still resolve to itself and name the opened file. Rejects with a ScanError
- * when the root cannot be scanned.
+ * targets outside the real root. After a file is opened, the checked path must still resolve to
+ * itself and name the opened file, which refuses a link left in place by a concurrent change. The
+ * checkout must not change during a scan: these are pathname checks, not a binding to a handle
+ * (see contracts/core-api.md). Rejects with a ScanError when the root cannot be scanned.
  */
 export async function createNodeFs(rootPath: string): Promise<RepoFs> {
   const root = await openRoot(rootPath);
@@ -76,7 +77,7 @@ export async function createNodeFs(rootPath: string): Promise<RepoFs> {
       try {
         handle = await open(located.path, openFlags);
         const opened = await handle.stat();
-        // Only regular files are read, and only if a link was not swapped in after the check.
+        // Only regular files are read, and only if no link was left in place after the check.
         if (!opened.isFile() || !(await stillNames(located.path, opened))) {
           return { status: "unreadable" };
         }

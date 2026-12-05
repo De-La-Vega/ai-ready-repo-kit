@@ -96,7 +96,9 @@ export function parseMarkdown(text: string): MarkdownDocument {
     const inHtmlBlock = inComment || commentStartPattern.test(line);
     const scanned = scanLine(line, inComment);
     inComment = scanned.inComment;
-    code.push(...scanned.code);
+    for (const span of scanned.code) {
+      code.push(span);
+    }
     prose.push(scanned.prose);
     // The heading marker is checked on the original line, so "##<!-- -->Text" is not a heading.
     const heading =

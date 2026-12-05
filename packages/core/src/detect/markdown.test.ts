@@ -202,6 +202,12 @@ describe("parseMarkdown inline code", () => {
     expect(parseMarkdown("x `  ` y").code).toEqual(["  "]);
   });
 
+  it("collects more code spans on one line than the runtime's argument limit", () => {
+    const spans = 200_000;
+
+    expect(parseMarkdown("`a` ".repeat(spans)).code).toHaveLength(spans);
+  });
+
   it("treats an unmatched backtick as text", () => {
     const document = parseMarkdown("a ` b `` c");
 

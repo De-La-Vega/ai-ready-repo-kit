@@ -51,7 +51,14 @@ async function walkDirectory(fs: RepoFs, directory: string): Promise<string[]> {
     }
   }
   const nested = await Promise.all(subdirectories.map((path) => walkDirectory(fs, path)));
-  return files.concat(...nested);
+  // Appending in a loop avoids one function argument per subdirectory, which a very wide
+  // directory could push past the runtime's argument limit.
+  for (const childFiles of nested) {
+    for (const file of childFiles) {
+      files.push(file);
+    }
+  }
+  return files;
 }
 
 /** Orders strings by UTF-16 code units, independent of locale. */
