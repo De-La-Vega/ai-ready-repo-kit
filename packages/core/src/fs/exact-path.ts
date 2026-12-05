@@ -9,15 +9,23 @@ export type PathLookupResult = "found" | "missing" | "unreadable";
  */
 export type PathLookup = (path: string) => Promise<PathLookupResult>;
 
-/** Creates a lookup that lists each directory at most once. */
+/**
+ * Creates a lookup that lists each directory at most once. Listings are keyed by real path, so
+ * aliases through linked directories, such as "self/self/" for a link to the root, share one.
+ */
 export function createPathLookup(fs: RepoFs): PathLookup {
   const listings = new Map<string, Promise<DirResult>>();
 
-  const list = (directory: string): Promise<DirResult> => {
-    let listing = listings.get(directory);
+  const list = async (directory: string): Promise<DirResult> => {
+    const realPath = await fs.realPath(directory);
+    if (realPath === undefined) {
+      // Missing, unresolvable, or outside: the RepoFs reports which, without anything to cache.
+      return fs.readDir(directory);
+    }
+    let listing = listings.get(realPath);
     if (listing === undefined) {
-      listing = fs.readDir(directory);
-      listings.set(directory, listing);
+      listing = fs.readDir(realPath);
+      listings.set(realPath, listing);
     }
     return listing;
   };

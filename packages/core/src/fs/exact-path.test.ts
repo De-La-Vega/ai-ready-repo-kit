@@ -79,4 +79,14 @@ describe("createPathLookup", () => {
 
     expect(listed).toEqual(["", ".claude"]);
   });
+
+  it("lists a directory once for all its aliases through linked directories", async () => {
+    const { fs, listed } = countingFs({ "a.md": "A", self: { kind: "link", target: "" } });
+    const lookup = createPathLookup(fs);
+
+    await expect(lookup("self/self/self/a.md")).resolves.toBe("found");
+    await expect(lookup("self/self/missing.md")).resolves.toBe("missing");
+
+    expect(listed).toEqual([""]);
+  });
 });
