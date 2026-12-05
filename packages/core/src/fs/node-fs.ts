@@ -1,5 +1,5 @@
-import type { Dirent } from "node:fs";
-import { opendir, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { constants, type Dirent, type Stats } from "node:fs";
+import { open, opendir, readdir, realpath, stat, type FileHandle } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { ScanError } from "../errors.js";
@@ -8,9 +8,14 @@ import type { DirEntry, DirResult, FileContent, RepoFs } from "./repo-fs.js";
 type Located =
   { readonly status: "ok"; readonly path: string } | { readonly status: "missing" | "unreadable" };
 
+// Opening never follows a link in the last segment and never waits on a named pipe.
+const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
 /**
  * Creates a RepoFs over a directory on disk. Every read resolves the real path and refuses
- * targets outside the real root. Rejects with a ScanError when the root cannot be scanned.
+ * targets outside the real root. A file read is bound to the checked file: after opening, the
+ * checked path must still resolve to itself and name the opened file. Rejects with a ScanError
+ * when the root cannot be scanned.
  */
 export async function createNodeFs(rootPath: string): Promise<RepoFs> {
   const root = await openRoot(rootPath);
@@ -67,14 +72,19 @@ export async function createNodeFs(rootPath: string): Promise<RepoFs> {
       if (located.status !== "ok") {
         return located;
       }
+      let handle: FileHandle | undefined;
       try {
-        // Only regular files are read; a directory or a named pipe could fail or block.
-        if (!(await stat(located.path)).isFile()) {
+        handle = await open(located.path, openFlags);
+        const opened = await handle.stat();
+        // Only regular files are read, and only if a link was not swapped in after the check.
+        if (!opened.isFile() || !(await stillNames(located.path, opened))) {
           return { status: "unreadable" };
         }
-        return { status: "ok", text: await readFile(located.path, "utf8") };
+        return { status: "ok", text: await handle.readFile("utf8") };
       } catch (error) {
         return { status: isNotFound(error) ? "missing" : "unreadable" };
+      } finally {
+        await handle?.close();
       }
     },
   };
@@ -102,6 +112,12 @@ async function openRoot(rootPath: string): Promise<string> {
     throw new ScanError("PATH_UNREADABLE", rootPath, { cause: error });
   }
   return root;
+}
+
+/** True when a checked real path still resolves to itself and names the opened file. */
+export async function stillNames(realPath: string, opened: Stats): Promise<boolean> {
+  const [again, current] = await Promise.all([realpath(realPath), stat(realPath)]);
+  return again === realPath && current.dev === opened.dev && current.ino === opened.ino;
 }
 
 function isInside(root: string, path: string): boolean {

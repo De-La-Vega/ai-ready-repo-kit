@@ -40,4 +40,10 @@ Also exported as types: `Report`, `CheckResult`, `CheckStatus`, `Recommendation`
 
 - `scan` never writes, starts processes, or uses the network.
 - A `RepoFs` never returns content from outside its root. Broken and outside links have kind `other`.
+- `createNodeFs` binds each file read to the checked file: it opens the checked real path without
+  following a link in the last segment, and after opening requires that path to still resolve to
+  itself and to name the opened file. A directory listing returns only names and kinds; if another
+  process changes links in the checkout during a scan, a listing may describe a directory swapped in
+  during the read. Callers that scan untrusted checkouts must not let other processes modify them
+  while a scan runs.
 - Unreadable nested content never makes `scan` reject.

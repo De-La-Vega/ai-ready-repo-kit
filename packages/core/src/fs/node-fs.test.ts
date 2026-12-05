@@ -1,11 +1,22 @@
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ScanError } from "../errors.js";
-import { createNodeFs } from "./node-fs.js";
+import { createNodeFs, stillNames } from "./node-fs.js";
 import type { DirResult } from "./repo-fs.js";
 
 // Permission tests need a user that file modes apply to: not root, and not Windows.
@@ -121,6 +132,17 @@ describe("createNodeFs reads", () => {
     await expect(fs.readText("docs")).resolves.toEqual({ status: "unreadable" });
   });
 
+  it.runIf(process.platform !== "win32")(
+    "reports a named pipe as unreadable without waiting for a writer",
+    async () => {
+      execFileSync("mkfifo", [join(root, "CLAUDE.md")]);
+      const fs = await createNodeFs(root);
+
+      await expect(fs.readText("CLAUDE.md")).resolves.toEqual({ status: "unreadable" });
+    },
+    2000,
+  );
+
   it("never reads above the root, even when the file exists", async () => {
     await writeFile(join(base, "secret.txt"), "secret");
     const fs = await createNodeFs(root);
@@ -210,5 +232,36 @@ describe("createNodeFs links", () => {
 
     await expect(fs.readText("loop-a")).resolves.toEqual({ status: "unreadable" });
     await expect(fs.readDir("loop-b")).resolves.toEqual({ status: "unreadable" });
+  });
+});
+
+describe("stillNames", () => {
+  it("accepts the checked file when nothing changed", async () => {
+    const file = join(await realpath(root), "CLAUDE.md");
+    await writeFile(file, "# Project");
+
+    await expect(stillNames(file, await stat(file))).resolves.toBe(true);
+  });
+
+  it("rejects a file that was replaced after it was opened", async () => {
+    const file = join(await realpath(root), "CLAUDE.md");
+    await writeFile(file, "# Outside");
+    const opened = await stat(file);
+    await rename(file, join(base, "moved.md"));
+    await writeFile(file, "# Inside");
+
+    await expect(stillNames(file, opened)).resolves.toBe(false);
+  });
+
+  it("rejects a checked path that now passes through a link", async () => {
+    const real = await realpath(root);
+    await mkdir(join(real, "docs"));
+    const file = join(real, "docs", "guide.md");
+    await writeFile(file, "Guide");
+    const opened = await stat(file);
+    await rename(join(real, "docs"), join(real, "moved"));
+    await symlink("moved", join(real, "docs"));
+
+    await expect(stillNames(file, opened)).resolves.toBe(false);
   });
 });
