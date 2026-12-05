@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ScanError as ScanErrorFromModule } from "./errors.js";
-import { ScanError } from "./index.js";
+import { createNodeFs as createNodeFsFromModule } from "./fs/node-fs.js";
+import { createNodeFs, ScanError } from "./index.js";
 
 describe("public API", () => {
   it("exports ScanError from the package entry point", () => {
@@ -12,5 +13,9 @@ describe("public API", () => {
     const error: unknown = new ScanErrorFromModule("PATH_UNREADABLE", "repo");
 
     expect(error).toBeInstanceOf(ScanError);
+  });
+
+  it("exports createNodeFs from the package entry point", () => {
+    expect(createNodeFs).toBe(createNodeFsFromModule);
   });
 });

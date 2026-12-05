@@ -48,16 +48,16 @@ section 1.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T008 [P] Define `RepoFs`, `DirEntry`, `DirResult`, and `FileContent` from contracts/core-api.md in `packages/core/src/fs/repo-fs.ts`
+- [x] T008 [P] Define `RepoFs`, `DirEntry`, `DirResult`, and `FileContent` from contracts/core-api.md in `packages/core/src/fs/repo-fs.ts`
 - [x] T009 [P] Implement `ScanError` and `ScanErrorCode` in `packages/core/src/errors.ts`, following data-model.md `ScanError.code` and data-model.md `ScanError.message`
-- [ ] T010 [P] Implement safe JSON object parsing in `packages/core/src/detect/json.ts`; errors never include file content (research.md section 7), and a leading byte order mark is accepted
-- [ ] T011 [P] Implement ATX headings, sections, fenced code, inline code, and HTML comment handling in `packages/core/src/detect/markdown.ts` per contracts/detection.md
-- [ ] T012 Define `RepoSnapshot`, `Rule`, `RuleOutcome` (`points` and `summary`), `CheckResult`, `CheckStatus`, `Report` (without `recommendations` until US2), and `ScanOptions` in `packages/core/src/types.ts`, following data-model.md `Rule.check`, `CheckResult.status`, `Report.schemaVersion`, `Report.toolVersion`, and `Report.path` (depends on T008)
-- [ ] T013 [P] Implement the in-memory `RepoFs`, including links and unreadable entries, in `packages/core/src/fs/memory-fs.ts` (depends on T008)
-- [ ] T014 [P] Implement `createNodeFs` in `packages/core/src/fs/node-fs.ts` with root containment, and test on temporary directories: inside, outside, broken, and cyclic links, plus every data-model.md `ScanError.code` (depends on T008, T009)
-- [ ] T015 [P] Implement the sorted walk in `packages/core/src/snapshot/walk.ts`: skip ignored directories from contracts/detection.md, linked directories, and unreadable directories (depends on T013)
-- [ ] T016 [P] Implement `@path` imports in `packages/core/src/snapshot/imports.ts` per FR-020 and research.md section 4, testing nesting, cycles, escaped spaces, code, trailing punctuation, and skipped targets (depends on T011, T013)
-- [ ] T017 Implement the snapshot collector in `packages/core/src/snapshot/snapshot.ts`, following data-model.md `RepoSnapshot.files`, data-model.md `RepoSnapshot.instructions`, data-model.md `RepoSnapshot.instructionProblems`, data-model.md `RepoSnapshot.packageJson`, data-model.md `RepoSnapshot.settings`, data-model.md `RepoSnapshot.mcp`, data-model.md `RepoSnapshot.makefile`, data-model.md `RepoSnapshot.skills`, and data-model.md `RepoSnapshot.subagents` (depends on T012, T015, T016)
+- [x] T010 [P] Implement safe JSON object parsing in `packages/core/src/detect/json.ts`; errors never include file content (research.md section 7), and a leading byte order mark is accepted
+- [x] T011 [P] Implement ATX headings, sections, fenced code, inline code, and HTML comment handling in `packages/core/src/detect/markdown.ts` per contracts/detection.md
+- [x] T012 Define `RepoSnapshot`, `Rule`, `RuleOutcome` (`points` and `summary`), `CheckResult`, `CheckStatus`, `Report` (without `recommendations` until US2), and `ScanOptions` in `packages/core/src/types.ts`, following data-model.md `Rule.check`, `CheckResult.status`, `Report.schemaVersion`, `Report.toolVersion`, and `Report.path` (depends on T008)
+- [x] T013 [P] Implement the in-memory `RepoFs`, including links and unreadable entries, in `packages/core/src/fs/memory-fs.ts` (depends on T008)
+- [x] T014 [P] Implement `createNodeFs` in `packages/core/src/fs/node-fs.ts` with root containment, and test on temporary directories: inside, outside, broken, and cyclic links, plus every data-model.md `ScanError.code` (depends on T008, T009)
+- [x] T015 [P] Implement the sorted walk in `packages/core/src/snapshot/walk.ts`: skip ignored directories from contracts/detection.md, linked directories, and unreadable directories (depends on T013)
+- [x] T016 [P] Implement `@path` imports in `packages/core/src/snapshot/imports.ts` per FR-020 and research.md section 4, testing nesting, cycles, escaped spaces, code, trailing punctuation, and skipped targets (depends on T011, T013)
+- [x] T017 Implement the snapshot collector in `packages/core/src/snapshot/snapshot.ts`, following data-model.md `RepoSnapshot.files`, data-model.md `RepoSnapshot.instructions`, data-model.md `RepoSnapshot.instructionProblems`, data-model.md `RepoSnapshot.packageJson`, data-model.md `RepoSnapshot.settings`, data-model.md `RepoSnapshot.mcp`, data-model.md `RepoSnapshot.makefile`, data-model.md `RepoSnapshot.skills`, and data-model.md `RepoSnapshot.subagents` (depends on T012, T015, T016)
 
 **Checkpoint**: A directory on disk or in memory can be turned into a snapshot
 
