@@ -1,0 +1,214 @@
+import { describe, expect, it } from "vitest";
+
+import { parseMarkdown } from "./markdown.js";
+
+const headings = (text: string) =>
+  parseMarkdown(text).sections.map(({ heading }) => [heading.level, heading.text]);
+
+describe("parseMarkdown headings", () => {
+  it("reads ATX headings of levels 1 to 6", () => {
+    const text = ["# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six"].join(
+      "\n",
+    );
+
+    expect(headings(text)).toEqual([
+      [1, "One"],
+      [2, "Two"],
+      [3, "Three"],
+      [4, "Four"],
+      [5, "Five"],
+      [6, "Six"],
+    ]);
+  });
+
+  it("ignores seven hashes, a missing space, and four spaces of indentation", () => {
+    expect(headings("####### Seven\n#hashtag\n    # Indented")).toEqual([]);
+  });
+
+  it("accepts up to three spaces of indentation and trims the text", () => {
+    expect(headings("   ##   Commands   ")).toEqual([[2, "Commands"]]);
+  });
+
+  it("removes a closing sequence of hashes", () => {
+    expect(headings("## Commands ##\n# C# #\n### ###")).toEqual([
+      [2, "Commands"],
+      [1, "C#"],
+      [3, ""],
+    ]);
+  });
+
+  it("reads an empty heading", () => {
+    expect(headings("#")).toEqual([[1, ""]]);
+  });
+
+  it("keeps inline code in the heading text", () => {
+    expect(headings("## The `pnpm` scripts")).toEqual([[2, "The `pnpm` scripts"]]);
+  });
+
+  it("accepts Windows and old Mac line endings", () => {
+    expect(headings("# One\r\ntext\r## Two\rtext")).toEqual([
+      [1, "One"],
+      [2, "Two"],
+    ]);
+  });
+});
+
+describe("parseMarkdown fenced code", () => {
+  it("ignores headings inside backtick and tilde fences", () => {
+    const text = ["```sh", "# install", "```", "~~~", "# comment", "~~~", "# Real"].join("\n");
+
+    expect(headings(text)).toEqual([[1, "Real"]]);
+  });
+
+  it("collects fenced lines as code", () => {
+    const text = ["```bash", "$ pnpm build", "pnpm test", "```"].join("\n");
+
+    expect(parseMarkdown(text).code).toEqual(["$ pnpm build", "pnpm test"]);
+  });
+
+  it("closes a fence only with the same character and at least the same length", () => {
+    const text = ["````", "```", "~~~~", "# inside", "````", "# outside"].join("\n");
+
+    const document = parseMarkdown(text);
+
+    expect(document.code).toEqual(["```", "~~~~", "# inside"]);
+    expect(headings(text)).toEqual([[1, "outside"]]);
+  });
+
+  it("does not treat a closing fence with an info string as a close", () => {
+    const text = ["```", "``` sh", "# inside", "```", "# outside"].join("\n");
+
+    expect(headings(text)).toEqual([[1, "outside"]]);
+  });
+
+  it("does not open a backtick fence whose info string contains a backtick", () => {
+    expect(parseMarkdown("``` a`b\n# Heading").sections).toHaveLength(1);
+  });
+
+  it("runs an unclosed fence to the end of the document", () => {
+    const document = parseMarkdown("```\n# not a heading\npnpm build");
+
+    expect(document.sections).toEqual([]);
+    expect(document.code).toEqual(["# not a heading", "pnpm build"]);
+  });
+
+  it("leaves fenced lines out of prose", () => {
+    expect(parseMarkdown("before\n```\n@inside.md\n```\nafter").prose).toEqual(["before", "after"]);
+  });
+});
+
+describe("parseMarkdown inline code", () => {
+  it("collects inline code spans and replaces them with a space in prose", () => {
+    const document = parseMarkdown("Run `pnpm build` then `pnpm test`.");
+
+    expect(document.code).toEqual(["pnpm build", "pnpm test"]);
+    expect(document.prose).toEqual(["Run   then  ."]);
+  });
+
+  it("matches runs of the same length and strips one padding space", () => {
+    const document = parseMarkdown("Use `` a ` b `` here");
+
+    expect(document.code).toEqual(["a ` b"]);
+  });
+
+  it("keeps a code span that is only spaces", () => {
+    expect(parseMarkdown("x `  ` y").code).toEqual(["  "]);
+  });
+
+  it("treats an unmatched backtick as text", () => {
+    const document = parseMarkdown("a ` b `` c");
+
+    expect(document.code).toEqual([]);
+    expect(document.prose).toEqual(["a ` b `` c"]);
+  });
+
+  it("does not open a code span at an escaped backtick", () => {
+    const document = parseMarkdown("a \\`b` c");
+
+    expect(document.code).toEqual([]);
+    expect(document.prose).toEqual(["a \\`b` c"]);
+  });
+});
+
+describe("parseMarkdown HTML comments", () => {
+  it("removes a comment on one line from prose", () => {
+    expect(parseMarkdown("a <!-- @hidden.md --> b").prose).toEqual(["a  b"]);
+  });
+
+  it("ignores headings and code inside a comment over several lines", () => {
+    const text = ["<!--", "# Hidden", "`pnpm build`", "```", "-->", "# Shown"].join("\n");
+
+    const document = parseMarkdown(text);
+
+    expect(headings(text)).toEqual([[1, "Shown"]]);
+    expect(document.code).toEqual([]);
+  });
+
+  it("keeps text after the end of a comment", () => {
+    expect(parseMarkdown("<!--\nhidden --> shown").prose).toEqual(["", " shown"]);
+  });
+
+  it("does not start a comment inside inline code", () => {
+    const document = parseMarkdown("`<!--` text");
+
+    expect(document.code).toEqual(["<!--"]);
+    expect(document.prose).toEqual(["  text"]);
+  });
+
+  it("does not start a comment inside fenced code", () => {
+    expect(headings("```\n<!--\n```\n# Shown")).toEqual([[1, "Shown"]]);
+  });
+});
+
+describe("parseMarkdown sections", () => {
+  it("runs a section to the next heading of the same or a higher level", () => {
+    const text = ["# Project", "## Commands", "", "## Structure", "src/", "# Next"].join("\n");
+
+    expect(parseMarkdown(text).sections.map((section) => section.hasContent)).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("counts content of nested sections but not the nested headings", () => {
+    const withText = parseMarkdown("# Docs\n## Overview\nText");
+    const onlyHeadings = parseMarkdown("# Docs\n## Overview\n### More");
+
+    expect(withText.sections[0]?.hasContent).toBe(true);
+    expect(onlyHeadings.sections.map((section) => section.hasContent)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("counts fenced code as content but not empty fences or blank lines", () => {
+    const withCode = parseMarkdown("## Commands\n```\npnpm build\n```");
+    const emptyFence = parseMarkdown("## Commands\n```\n\n```\n   ");
+
+    expect(withCode.sections[0]?.hasContent).toBe(true);
+    expect(emptyFence.sections[0]?.hasContent).toBe(false);
+  });
+
+  it("does not count a comment as content", () => {
+    expect(parseMarkdown("## Commands\n<!-- todo -->").sections[0]?.hasContent).toBe(false);
+  });
+});
+
+describe("parseMarkdown isEmpty", () => {
+  it.each(["", "   \n\t\n", "<!-- only a comment -->", "<!--\nmany\nlines\n-->\n\n"])(
+    "is empty for %j",
+    (text) => {
+      expect(parseMarkdown(text).isEmpty).toBe(true);
+    },
+  );
+
+  it.each(["text", "# Heading", "```\n```", "<!-- note --> text", "@AGENTS.md"])(
+    "is not empty for %j",
+    (text) => {
+      expect(parseMarkdown(text).isEmpty).toBe(false);
+    },
+  );
+});

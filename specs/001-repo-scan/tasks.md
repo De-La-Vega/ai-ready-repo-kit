@@ -51,7 +51,7 @@ section 1.
 - [x] T008 [P] Define `RepoFs`, `DirEntry`, `DirResult`, and `FileContent` from contracts/core-api.md in `packages/core/src/fs/repo-fs.ts`
 - [x] T009 [P] Implement `ScanError` and `ScanErrorCode` in `packages/core/src/errors.ts`, following data-model.md `ScanError.code` and data-model.md `ScanError.message`
 - [x] T010 [P] Implement safe JSON object parsing in `packages/core/src/detect/json.ts`; errors never include file content (research.md section 7), and a leading byte order mark is accepted
-- [ ] T011 [P] Implement ATX headings, sections, fenced code, inline code, and HTML comment handling in `packages/core/src/detect/markdown.ts` per contracts/detection.md
+- [x] T011 [P] Implement ATX headings, sections, fenced code, inline code, and HTML comment handling in `packages/core/src/detect/markdown.ts` per contracts/detection.md
 - [ ] T012 Define `RepoSnapshot`, `Rule`, `RuleOutcome` (`points` and `summary`), `CheckResult`, `CheckStatus`, `Report` (without `recommendations` until US2), and `ScanOptions` in `packages/core/src/types.ts`, following data-model.md `Rule.check`, `CheckResult.status`, `Report.schemaVersion`, `Report.toolVersion`, and `Report.path` (depends on T008)
 - [ ] T013 [P] Implement the in-memory `RepoFs`, including links and unreadable entries, in `packages/core/src/fs/memory-fs.ts` (depends on T008)
 - [ ] T014 [P] Implement `createNodeFs` in `packages/core/src/fs/node-fs.ts` with root containment, and test on temporary directories: inside, outside, broken, and cyclic links, plus every data-model.md `ScanError.code` (depends on T008, T009)
