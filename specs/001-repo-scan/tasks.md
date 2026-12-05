@@ -57,7 +57,7 @@ section 1.
 - [x] T014 [P] Implement `createNodeFs` in `packages/core/src/fs/node-fs.ts` with root containment, and test on temporary directories: inside, outside, broken, and cyclic links, plus every data-model.md `ScanError.code` (depends on T008, T009)
 - [x] T015 [P] Implement the sorted walk in `packages/core/src/snapshot/walk.ts`: skip ignored directories from contracts/detection.md, linked directories, and unreadable directories (depends on T013)
 - [x] T016 [P] Implement `@path` imports in `packages/core/src/snapshot/imports.ts` per FR-020 and research.md section 4, testing nesting, cycles, escaped spaces, code, trailing punctuation, and skipped targets (depends on T011, T013)
-- [ ] T017 Implement the snapshot collector in `packages/core/src/snapshot/snapshot.ts`, following data-model.md `RepoSnapshot.files`, data-model.md `RepoSnapshot.instructions`, data-model.md `RepoSnapshot.instructionProblems`, data-model.md `RepoSnapshot.packageJson`, data-model.md `RepoSnapshot.settings`, data-model.md `RepoSnapshot.mcp`, data-model.md `RepoSnapshot.makefile`, data-model.md `RepoSnapshot.skills`, and data-model.md `RepoSnapshot.subagents` (depends on T012, T015, T016)
+- [x] T017 Implement the snapshot collector in `packages/core/src/snapshot/snapshot.ts`, following data-model.md `RepoSnapshot.files`, data-model.md `RepoSnapshot.instructions`, data-model.md `RepoSnapshot.instructionProblems`, data-model.md `RepoSnapshot.packageJson`, data-model.md `RepoSnapshot.settings`, data-model.md `RepoSnapshot.mcp`, data-model.md `RepoSnapshot.makefile`, data-model.md `RepoSnapshot.skills`, and data-model.md `RepoSnapshot.subagents` (depends on T012, T015, T016)
 
 **Checkpoint**: A directory on disk or in memory can be turned into a snapshot
 

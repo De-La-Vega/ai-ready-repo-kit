@@ -54,7 +54,8 @@ async function walkDirectory(fs: RepoFs, directory: string): Promise<string[]> {
   return files.concat(...nested);
 }
 
-function compareCodeUnits(a: string, b: string): number {
+/** Orders strings by UTF-16 code units, independent of locale. */
+export function compareCodeUnits(a: string, b: string): number {
   if (a === b) {
     return 0;
   }
