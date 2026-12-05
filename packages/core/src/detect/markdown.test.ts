@@ -49,6 +49,12 @@ describe("parseMarkdown headings", () => {
     expect(headings("\uFEFF# Overview\ntext")).toEqual([[1, "Overview"]]);
   });
 
+  it("checks the heading marker before removing comments", () => {
+    expect(headings("##<!-- c --> Commands\n#<!-- -->\n##  Spaced <!-- c -->")).toEqual([
+      [2, "Spaced"],
+    ]);
+  });
+
   it("does not read a heading on a line that starts or continues an HTML comment", () => {
     expect(headings("<!-- note --> # Hidden\n<!--\n--> # Also hidden\n# Shown")).toEqual([
       [1, "Shown"],
@@ -111,6 +117,28 @@ describe("parseMarkdown fenced code", () => {
 
     expect(document.code).toEqual(["      @docs/x.md"]);
     expect(document.prose.join("\n")).not.toContain("@docs/x.md");
+  });
+
+  it.each([
+    ["- ```", "  ```"],
+    ["* ```sh", "  ```"],
+    ["+ ~~~", "  ~~~"],
+    ["1. ```", "   ```"],
+    ["2) ```", "   ```"],
+    ["- 1. ```", "     ```"],
+  ])("recognizes a fence that starts on the list-marker line %j", (opening, closing) => {
+    const text = [opening, "  @example.md", closing, "", "# Overview", "Description"].join("\n");
+
+    const document = parseMarkdown(text);
+
+    expect(document.code).toEqual(["  @example.md"]);
+    expect(document.sections).toEqual([
+      { heading: { level: 1, text: "Overview" }, hasContent: true },
+    ]);
+  });
+
+  it("does not treat a list item with inline code as a fence", () => {
+    expect(parseMarkdown("- ```a``` b\n# Shown").sections).toHaveLength(1);
   });
 
   it("opens a fence after a byte order mark", () => {

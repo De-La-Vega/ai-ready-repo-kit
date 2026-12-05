@@ -51,7 +51,8 @@ interface ScannedLine {
   readonly inComment: boolean;
 }
 
-const openingFencePattern = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+// A fence may follow list markers on the same line, as in "- ```sh" or "1. ```".
+const openingFencePattern = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$/;
 const closingFencePattern = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const commentStartPattern = /^ {0,3}<!--/;
 const byteOrderMark = "\uFEFF";
@@ -90,7 +91,9 @@ export function parseMarkdown(text: string): MarkdownDocument {
     inComment = scanned.inComment;
     code.push(...scanned.code);
     prose.push(scanned.prose);
-    const heading = inHtmlBlock ? undefined : parseHeading(scanned.visible);
+    // The heading marker is checked on the original line, so "##<!-- -->Text" is not a heading.
+    const heading =
+      inHtmlBlock || !headingPattern.test(line) ? undefined : parseHeading(scanned.visible);
     lines.push(
       heading === undefined
         ? { kind: "text", blank: scanned.visible.trim() === "" }
