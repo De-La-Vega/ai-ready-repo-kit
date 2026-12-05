@@ -80,6 +80,21 @@ describe("createPathLookup", () => {
     expect(listed).toEqual(["", ".claude"]);
   });
 
+  it("finds names in a wide directory without scanning every entry", async () => {
+    const width = 20_000;
+    const tree = Object.fromEntries(
+      Array.from({ length: width }, (_, index) => [`file-${String(index)}.md`, ""]),
+    );
+    const lookup = createPathLookup(createMemoryFs(tree));
+
+    const results = await Promise.all(
+      Array.from({ length: width }, (_, index) => lookup(`missing-${String(index)}.md`)),
+    );
+
+    expect(results.every((result) => result === "missing")).toBe(true);
+    await expect(lookup(`file-${String(width - 1)}.md`)).resolves.toBe("found");
+  });
+
   it("lists a directory once for all its aliases through linked directories", async () => {
     const { fs, listed } = countingFs({ "a.md": "A", self: { kind: "link", target: "" } });
     const lookup = createPathLookup(fs);

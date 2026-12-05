@@ -1,4 +1,4 @@
-import { joinPath, type DirResult, type RepoFs } from "./repo-fs.js";
+import { joinPath, type DirEntry, type RepoFs } from "./repo-fs.js";
 
 export type PathLookupResult = "found" | "missing" | "unreadable";
 
@@ -9,22 +9,34 @@ export type PathLookupResult = "found" | "missing" | "unreadable";
  */
 export type PathLookup = (path: string) => Promise<PathLookupResult>;
 
+/** A directory listing indexed by entry name, so each segment is found in constant time. */
+type IndexedListing =
+  | { readonly status: "ok"; readonly entries: ReadonlyMap<string, DirEntry> }
+  | { readonly status: "missing" | "unreadable" };
+
 /**
  * Creates a lookup that lists each directory at most once. Listings are keyed by real path, so
  * aliases through linked directories, such as "self/self/" for a link to the root, share one.
  */
 export function createPathLookup(fs: RepoFs): PathLookup {
-  const listings = new Map<string, Promise<DirResult>>();
+  const listings = new Map<string, Promise<IndexedListing>>();
 
-  const list = async (directory: string): Promise<DirResult> => {
+  const index = async (directory: string): Promise<IndexedListing> => {
+    const listing = await fs.readDir(directory);
+    return listing.status === "ok"
+      ? { status: "ok", entries: new Map(listing.entries.map((entry) => [entry.name, entry])) }
+      : listing;
+  };
+
+  const list = async (directory: string): Promise<IndexedListing> => {
     const realPath = await fs.realPath(directory);
     if (realPath === undefined) {
       // Missing, unresolvable, or outside: the RepoFs reports which, without anything to cache.
-      return fs.readDir(directory);
+      return index(directory);
     }
     let listing = listings.get(realPath);
     if (listing === undefined) {
-      listing = fs.readDir(realPath);
+      listing = index(realPath);
       listings.set(realPath, listing);
     }
     return listing;
@@ -38,7 +50,7 @@ export function createPathLookup(fs: RepoFs): PathLookup {
       if (listing.status !== "ok") {
         return listing.status;
       }
-      const entry = listing.entries.find((candidate) => candidate.name === name);
+      const entry = listing.entries.get(name);
       if (entry === undefined) {
         return "missing";
       }
