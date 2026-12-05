@@ -187,6 +187,23 @@ describe("createImportReader", () => {
     expect(imports).toEqual([{ path: "ok.md", text: "OK" }]);
   });
 
+  it("reads a file once for all its aliases through linked directories", async () => {
+    const { fs, reads } = countingFs({
+      "big.md": "Big",
+      l1: { kind: "link", target: "" },
+      l2: { kind: "link", target: "" },
+      l3: { kind: "link", target: "" },
+    });
+
+    const imports = await createImportReader(fs).importsOf(
+      "CLAUDE.md",
+      "@l1/big.md\n@l2/big.md\n@l3/l1/big.md\n@big.md",
+    );
+
+    expect(imports).toEqual([{ path: "l1/big.md", text: "Big" }]);
+    expect(reads).toEqual(["big.md"]);
+  });
+
   it("reads each file at most once across instruction files", async () => {
     const { fs, reads } = countingFs({ "shared.md": "@CLAUDE.md", "CLAUDE.md": "@shared.md" });
     const reader = createImportReader(fs);

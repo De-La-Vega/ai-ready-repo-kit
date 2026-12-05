@@ -62,31 +62,45 @@ export function resolveImportPath(fromFile: string, importPath: string): string 
   return segments.length === 0 ? undefined : segments.join("/");
 }
 
+/** Where a path leads: the real path of an existing file, or the content result when it cannot. */
+type Located = { readonly realPath: string } | { readonly content: FileContent };
+
 export function createImportReader(
   fs: RepoFs,
   lookup: PathLookup = createPathLookup(fs),
 ): ImportReader {
+  // Keyed by real path, so aliases through linked directories share one read.
   const reads = new Map<string, Promise<FileContent>>();
 
-  const readExact = async (path: string): Promise<FileContent> => {
+  const locate = async (path: string): Promise<Located> => {
     const found = await lookup(path);
-    return found === "found" ? fs.readText(path) : { status: found };
+    if (found !== "found") {
+      return { content: { status: found } };
+    }
+    const realPath = await fs.realPath(path);
+    // Without a real path (a broken, outside, or cyclic link), the RepoFs reports why.
+    return realPath === undefined ? { content: await fs.readText(path) } : { realPath };
   };
 
-  const read = (path: string): Promise<FileContent> => {
-    let content = reads.get(path);
+  const readReal = (realPath: string): Promise<FileContent> => {
+    let content = reads.get(realPath);
     if (content === undefined) {
-      content = readExact(path);
-      reads.set(path, content);
+      content = fs.readText(realPath);
+      reads.set(realPath, content);
     }
     return content;
+  };
+
+  const read = async (path: string): Promise<FileContent> => {
+    const located = await locate(path);
+    return "realPath" in located ? readReal(located.realPath) : located.content;
   };
 
   const importsOf = async (path: string, text: string): Promise<readonly ImportedDocument[]> => {
     const visited = new Set([path]);
     // Files already reached, by real path. A link to an ancestor gives one file ever longer
-    // paths; skipping files already reached ends such cycles, because the root holds finitely
-    // many files.
+    // paths; skipping files already reached, before reading them, ends such cycles and reads
+    // each file once, because the root holds finitely many files.
     const reached = new Set([(await fs.realPath(path)) ?? path]);
     const documents: ImportedDocument[] = [];
 
@@ -98,17 +112,16 @@ export function createImportReader(
         }
         visited.add(target);
         // Missing, unreadable, outside, and directory targets are skipped without failing.
-        const file = await read(target);
-        if (file.status !== "ok") {
+        const located = await locate(target);
+        if (!("realPath" in located) || reached.has(located.realPath)) {
           continue;
         }
-        const realPath = await fs.realPath(target);
-        if (realPath === undefined || reached.has(realPath)) {
-          continue;
+        reached.add(located.realPath);
+        const file = await readReal(located.realPath);
+        if (file.status === "ok") {
+          documents.push({ path: target, text: file.text });
+          await visit(target, file.text);
         }
-        reached.add(realPath);
-        documents.push({ path: target, text: file.text });
-        await visit(target, file.text);
       }
     };
 
