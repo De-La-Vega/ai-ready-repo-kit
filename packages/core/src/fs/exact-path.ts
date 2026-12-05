@@ -45,7 +45,7 @@ export function createPathLookup(fs: RepoFs): PathLookup {
   return async (path) => {
     const segments = path.split("/");
     let directory = "";
-    for (const [index, name] of segments.entries()) {
+    for (const [position, name] of segments.entries()) {
       const listing = await list(directory);
       if (listing.status !== "ok") {
         return listing.status;
@@ -54,9 +54,15 @@ export function createPathLookup(fs: RepoFs): PathLookup {
       if (entry === undefined) {
         return "missing";
       }
-      if (index < segments.length - 1 && entry.kind !== "directory") {
-        // A broken or outside link cannot be entered; a file has no children.
-        return entry.isLink ? "unreadable" : "missing";
+      if (position < segments.length - 1 && entry.kind !== "directory") {
+        if (!entry.isLink) {
+          return "missing";
+        }
+        // A link that is not a directory: the RepoFs tells a broken link or a link to a file
+        // (missing) from an outside or cyclic link (unreadable). Any other answer means the
+        // checkout changed during the scan, which is not reported as a missing file.
+        const target = await fs.readDir(joinPath(directory, name));
+        return target.status === "missing" ? "missing" : "unreadable";
       }
       directory = joinPath(directory, name);
     }

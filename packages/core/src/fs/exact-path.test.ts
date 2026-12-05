@@ -62,6 +62,30 @@ describe("createPathLookup", () => {
     await expect(lookup("missing/x")).resolves.toEqual("missing");
   });
 
+  it("reports paths below broken links and links to files as missing", async () => {
+    const lookup = createPathLookup(
+      createMemoryFs({
+        "a.md": "A",
+        broken: { kind: "link", target: "nowhere" },
+        file: { kind: "link", target: "a.md" },
+      }),
+    );
+
+    await expect(lookup("broken/CLAUDE.md")).resolves.toEqual("missing");
+    await expect(lookup("file/CLAUDE.md")).resolves.toEqual("missing");
+  });
+
+  it("reports paths below cyclic links as unreadable", async () => {
+    const lookup = createPathLookup(
+      createMemoryFs({
+        "loop-a": { kind: "link", target: "loop-b" },
+        "loop-b": { kind: "link", target: "loop-a" },
+      }),
+    );
+
+    await expect(lookup("loop-a/CLAUDE.md")).resolves.toEqual("unreadable");
+  });
+
   it("reports paths below outside links and unreadable directories as unreadable", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 

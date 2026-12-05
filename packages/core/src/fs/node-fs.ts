@@ -85,7 +85,8 @@ export async function createNodeFs(rootPath: string): Promise<RepoFs> {
       } catch (error) {
         return { status: isNotFound(error) ? "missing" : "unreadable" };
       } finally {
-        await handle?.close();
+        // The content is already read or refused; a failing close must not reject the scan.
+        await handle?.close().catch(() => undefined);
       }
     },
 

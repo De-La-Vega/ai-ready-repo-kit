@@ -9,15 +9,25 @@ import {
   stat,
   symlink,
   writeFile,
+  open,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ScanError } from "../errors.js";
 import { createNodeFs, stillNames } from "./node-fs.js";
 import type { DirResult } from "./repo-fs.js";
+
+// Wraps open, so one test can make closing a file fail; every other call is the real open.
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, open: vi.fn(actual.open) };
+});
+
+const { open: actualOpen } =
+  await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 
 // Permission tests need a user that file modes apply to: not root, and not Windows.
 const canDenyAccess = process.platform !== "win32" && process.getuid?.() !== 0;
@@ -123,6 +133,26 @@ describe("createNodeFs reads", () => {
     await expect(fs.readText("missing.md")).resolves.toEqual({ status: "missing" });
     await expect(fs.readDir("missing")).resolves.toEqual({ status: "missing" });
     await expect(fs.readDir("file.txt")).resolves.toEqual({ status: "missing" });
+  });
+
+  it("returns the content when closing the file fails", async () => {
+    await writeFile(join(root, "CLAUDE.md"), "# Project");
+    const fs = await createNodeFs(root);
+    vi.mocked(open).mockImplementationOnce(async (path, flags) => {
+      const handle = await actualOpen(path, flags);
+      const closeForReal = handle.close.bind(handle);
+      // Close the descriptor for real, then fail as a network file system might.
+      Object.defineProperty(handle, "close", {
+        value: async () => {
+          await closeForReal();
+          throw new Error("EIO: i/o error, close");
+        },
+      });
+      return handle;
+    });
+
+    await expect(fs.readText("CLAUDE.md")).resolves.toEqual({ status: "ok", text: "# Project" });
+    expect(open).toHaveBeenCalled();
   });
 
   it("reports a directory read as text as unreadable", async () => {

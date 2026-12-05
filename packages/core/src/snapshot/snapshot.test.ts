@@ -198,6 +198,14 @@ describe("collectSnapshot instructions", () => {
     ]);
   });
 
+  it("does not report .claude/CLAUDE.md when .claude is a broken link or a file link", async () => {
+    const broken = createMemoryFs({ ".claude": { kind: "link", target: "nowhere" } });
+    const toFile = createMemoryFs({ "a.md": "A", ".claude": { kind: "link", target: "a.md" } });
+
+    await expect(collectSnapshot(broken)).resolves.toMatchObject({ instructionProblems: [] });
+    await expect(collectSnapshot(toFile)).resolves.toMatchObject({ instructionProblems: [] });
+  });
+
   it("reads CLAUDE.md through a link to AGENTS.md", async () => {
     const fs = createMemoryFs({
       "AGENTS.md": "# Agents",

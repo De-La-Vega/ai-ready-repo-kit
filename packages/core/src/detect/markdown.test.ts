@@ -237,6 +237,16 @@ describe("parseMarkdown HTML comments", () => {
     expect(document.code).toEqual([]);
   });
 
+  it.each(["<!-->", "<!--->"])("closes the short comment %s on the same line", (comment) => {
+    const document = parseMarkdown(`${comment} note\n# Overview\ncontent`);
+
+    expect(document.isEmpty).toBe(false);
+    expect(document.prose[0]).toBe(" note");
+    expect(document.sections).toEqual([
+      { heading: { level: 1, text: "Overview" }, hasContent: true },
+    ]);
+  });
+
   it("keeps text after the end of a comment", () => {
     expect(parseMarkdown("<!--\nhidden --> shown").prose).toEqual(["", " shown"]);
   });

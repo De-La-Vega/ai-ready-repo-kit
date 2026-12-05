@@ -196,7 +196,8 @@ function scanLine(line: string, startsInComment: boolean): ScannedLine {
     }
     if (line.startsWith("<!--", index)) {
       inComment = true;
-      index += 4;
+      // The closing "-->" may overlap the opener, as in "<!-->" and "<!--->".
+      index += 2;
       continue;
     }
     if (char === "`") {
