@@ -1,0 +1,163 @@
+import {
+  joinPath,
+  type DirEntry,
+  type DirResult,
+  type FileContent,
+  type RepoFs,
+} from "./repo-fs.js";
+
+/**
+ * A node of an in-memory repository, keyed by its root-relative path. A string is a readable
+ * file. Parent directories are created implicitly. A link target is root-relative; a target that
+ * leaves the root (such as "../secret") is an outside link, and a missing target is a broken link.
+ */
+export type MemoryNode =
+  | string
+  | { readonly kind: "directory"; readonly unreadable?: true }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "link"; readonly target: string }
+  | { readonly kind: "other" };
+
+type Resolved =
+  | { readonly status: "ok"; readonly path: string; readonly node: MemoryNode }
+  | { readonly status: "missing" | "outside" | "loop" };
+
+const implicitDirectory: MemoryNode = { kind: "directory" };
+
+// Matches the usual operating system limit on links followed while resolving one path.
+const maxLinkHops = 40;
+
+/** Creates a RepoFs over in-memory nodes, with the same link rules as the disk adapter. */
+export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): RepoFs {
+  const nodes = new Map<string, MemoryNode>();
+  const children = new Map<string, Set<string>>([["", new Set()]]);
+
+  for (const [key, node] of Object.entries(tree)) {
+    const segments = normalize(key);
+    if (segments === undefined || segments.length === 0) {
+      throw new Error(`Invalid memory path: ${key}`);
+    }
+    let parent = "";
+    for (const segment of segments) {
+      children.get(parent)?.add(segment);
+      parent = joinPath(parent, segment);
+      if (!children.has(parent)) {
+        children.set(parent, new Set());
+      }
+    }
+    nodes.set(segments.join("/"), node);
+  }
+
+  for (const [path, node] of nodes) {
+    if (!isDirectory(node) && (children.get(path)?.size ?? 0) > 0) {
+      throw new Error(`Memory path is both a file and a directory: ${path}`);
+    }
+  }
+
+  const nodeAt = (path: string): MemoryNode | undefined =>
+    nodes.get(path) ?? (children.has(path) ? implicitDirectory : undefined);
+
+  const resolve = (path: string, hops: number): Resolved => {
+    const segments = normalize(path);
+    if (segments === undefined) {
+      return { status: "outside" };
+    }
+    let current = "";
+    let node = nodeAt(current);
+    for (const [index, segment] of segments.entries()) {
+      const candidate = joinPath(current, segment);
+      node = nodeAt(candidate);
+      if (node === undefined) {
+        return { status: "missing" };
+      }
+      if (typeof node !== "string" && node.kind === "link") {
+        if (hops >= maxLinkHops) {
+          return { status: "loop" };
+        }
+        const target = resolve(node.target, hops + 1);
+        if (target.status !== "ok") {
+          return target;
+        }
+        current = target.path;
+        node = target.node;
+      } else {
+        current = candidate;
+      }
+      if (index < segments.length - 1 && !isDirectory(node)) {
+        return { status: "missing" };
+      }
+    }
+    return node === undefined ? { status: "missing" } : { status: "ok", path: current, node };
+  };
+
+  const entryKind = (path: string): DirEntry["kind"] => {
+    const resolved = resolve(path, 0);
+    return resolved.status === "ok" ? kindOf(resolved.node) : "other";
+  };
+
+  return {
+    readDir(path: string): Promise<DirResult> {
+      const resolved = resolve(path, 0);
+      if (resolved.status === "missing") {
+        return Promise.resolve({ status: "missing" });
+      }
+      if (resolved.status !== "ok") {
+        return Promise.resolve({ status: "unreadable" });
+      }
+      const { node } = resolved;
+      if (!isDirectory(node)) {
+        return Promise.resolve({ status: "missing" });
+      }
+      if (typeof node !== "string" && node.kind === "directory" && node.unreadable === true) {
+        return Promise.resolve({ status: "unreadable" });
+      }
+      const entries = [...(children.get(resolved.path) ?? [])].map((name): DirEntry => {
+        const childPath = joinPath(resolved.path, name);
+        const child = nodeAt(childPath);
+        const isLink = typeof child !== "string" && child?.kind === "link";
+        return { name, kind: entryKind(childPath), isLink };
+      });
+      return Promise.resolve({ status: "ok", entries });
+    },
+
+    readText(path: string): Promise<FileContent> {
+      const resolved = resolve(path, 0);
+      if (resolved.status === "missing") {
+        return Promise.resolve({ status: "missing" });
+      }
+      if (resolved.status === "ok" && typeof resolved.node === "string") {
+        return Promise.resolve({ status: "ok", text: resolved.node });
+      }
+      return Promise.resolve({ status: "unreadable" });
+    },
+  };
+}
+
+/** Splits a root-relative path into segments, or returns undefined when it leaves the root. */
+function normalize(path: string): string[] | undefined {
+  const segments: string[] = [];
+  for (const segment of path.split("/")) {
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      if (segments.pop() === undefined) {
+        return undefined;
+      }
+      continue;
+    }
+    segments.push(segment);
+  }
+  return segments;
+}
+
+function isDirectory(node: MemoryNode): boolean {
+  return typeof node !== "string" && node.kind === "directory";
+}
+
+function kindOf(node: MemoryNode): DirEntry["kind"] {
+  if (typeof node === "string" || node.kind === "unreadable") {
+    return "file";
+  }
+  return node.kind === "directory" ? "directory" : "other";
+}
