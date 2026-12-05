@@ -17,6 +17,8 @@ export interface RepoFs {
   /** Paths are root-relative with "/" separators; "" is the root. */
   readDir(path: string): Promise<DirResult>;
   readText(path: string): Promise<FileContent>;
+  /** Root-relative path with links resolved; undefined if missing, unresolvable, or outside. */
+  realPath(path: string): Promise<string | undefined>;
 }
 
 export interface DirEntry {

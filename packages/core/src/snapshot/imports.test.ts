@@ -73,6 +73,7 @@ const countingFs = (tree: Record<string, MemoryNode>) => {
       reads.push(path);
       return fs.readText(path);
     },
+    realPath: (path) => fs.realPath(path),
   };
   return { fs: counted, reads };
 };
@@ -104,19 +105,39 @@ describe("createImportReader", () => {
     expect(imports.map((document) => document.path)).toEqual(["a.md", "b.md"]);
   });
 
-  it("skips a document whose text is already collected, with its imports", async () => {
-    const rootText = "# Root\n@copy.md\n@a.md\n@sub/a.md";
+  it("follows files with equal text separately, relative to each file", async () => {
     const fs = createMemoryFs({
-      "copy.md": rootText,
       "a.md": "Same\n@c.md",
       "c.md": "C",
       "sub/a.md": "Same\n@c.md",
-      "sub/c.md": "Only reachable from the skipped copy",
+      "sub/c.md": "Sub C",
     });
 
-    const imports = await createImportReader(fs).importsOf("CLAUDE.md", rootText);
+    const imports = await createImportReader(fs).importsOf("CLAUDE.md", "@a.md\n@sub/a.md");
 
-    expect(imports.map((document) => document.path)).toEqual(["a.md", "c.md"]);
+    expect(imports.map((document) => document.path)).toEqual([
+      "a.md",
+      "c.md",
+      "sub/a.md",
+      "sub/c.md",
+    ]);
+  });
+
+  it("skips a file already reached through another path, with its imports", async () => {
+    const fs = createMemoryFs({
+      "docs/a.md": "A\n@b.md",
+      "docs/b.md": "B",
+      alias: { kind: "link", target: "docs" },
+      "CLAUDE.md": "@docs/a.md\n@alias/a.md",
+      self: { kind: "link", target: "" },
+    });
+
+    const imports = await createImportReader(fs).importsOf(
+      "CLAUDE.md",
+      "@docs/a.md\n@alias/a.md\n@self/CLAUDE.md\n@self/self/docs/b.md",
+    );
+
+    expect(imports.map((document) => document.path)).toEqual(["docs/a.md", "docs/b.md"]);
   });
 
   it("follows a path with an escaped space", async () => {

@@ -225,6 +225,7 @@ describe("collectSnapshot instructions", () => {
         reads.push(path);
         return memory.readText(path);
       },
+      realPath: (path) => memory.realPath(path),
     };
 
     await collectSnapshot(fs);
@@ -254,6 +255,7 @@ describe("collectSnapshot on a case-insensitive file system", () => {
     return {
       readDir: async (path) => memory.readDir(await realPath(path)),
       readText: async (path) => memory.readText(await realPath(path)),
+      realPath: async (path) => memory.realPath(await realPath(path)),
     };
   };
 
@@ -316,6 +318,7 @@ describe("collectSnapshot fixed directories on a case-insensitive file system", 
     return {
       readDir: async (path) => memory.readDir(await realPath(path)),
       readText: async (path) => memory.readText(await realPath(path)),
+      realPath: async (path) => memory.realPath(await realPath(path)),
     };
   };
 

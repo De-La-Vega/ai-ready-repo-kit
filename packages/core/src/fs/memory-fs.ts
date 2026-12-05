@@ -143,6 +143,11 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
       }
       return Promise.resolve({ status: "unreadable" });
     },
+
+    realPath(path: string): Promise<string | undefined> {
+      const resolved = resolve(path, { hops: 0 });
+      return Promise.resolve(resolved.status === "ok" ? resolved.path : undefined);
+    },
   };
 }
 

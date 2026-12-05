@@ -5,6 +5,12 @@
 export interface RepoFs {
   readDir(path: string): Promise<DirResult>;
   readText(path: string): Promise<FileContent>;
+  /**
+   * The root-relative path of an entry with every link resolved, so two paths to the same entry
+   * give the same result. Undefined when the entry is missing, its path cannot be resolved, or it
+   * is outside the root.
+   */
+  realPath(path: string): Promise<string | undefined>;
 }
 
 /** A directory entry. For a link, `kind` is the kind of its target; broken and outside links are "other". */

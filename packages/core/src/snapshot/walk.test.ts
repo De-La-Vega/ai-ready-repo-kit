@@ -34,6 +34,7 @@ describe("walk", () => {
       readDir: (path) =>
         Promise.resolve(path === "" ? { status: "ok", entries } : { status: "missing" }),
       readText: () => Promise.resolve({ status: "missing" }),
+      realPath: () => Promise.resolve(undefined),
     };
 
     await expect(walk(reversed)).resolves.toEqual(["a.md", "b.md"]);
@@ -102,6 +103,7 @@ describe("walk", () => {
     const unreadable: RepoFs = {
       readDir: () => Promise.resolve({ status: "unreadable" }),
       readText: () => Promise.resolve({ status: "unreadable" }),
+      realPath: () => Promise.resolve(undefined),
     };
 
     await expect(walk(createMemoryFs({}))).resolves.toEqual([]);

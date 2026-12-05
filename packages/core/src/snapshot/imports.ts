@@ -8,8 +8,8 @@ export interface ImportReader {
   /** Reads a file whose path matches the repository exactly, including case. */
   read(path: string): Promise<FileContent>;
   /**
-   * The documents imported by a file, directly or indirectly, in depth-first import order. A
-   * document with the same text as the file or an earlier document is skipped with its imports.
+   * The documents imported by a file, directly or indirectly, in depth-first import order. A file
+   * already reached, by any path, is skipped with its imports.
    */
   importsOf(path: string, text: string): Promise<readonly ImportedDocument[]>;
 }
@@ -84,10 +84,10 @@ export function createImportReader(
 
   const importsOf = async (path: string, text: string): Promise<readonly ImportedDocument[]> => {
     const visited = new Set([path]);
-    // Text already collected. A path through a linked directory, such as a link to the root, can
-    // reach the same file under ever longer paths; skipping known text ends such cycles, because
-    // a repository holds finitely many distinct documents.
-    const texts = new Set([text]);
+    // Files already reached, by real path. A link to an ancestor gives one file ever longer
+    // paths; skipping files already reached ends such cycles, because the root holds finitely
+    // many files.
+    const reached = new Set([(await fs.realPath(path)) ?? path]);
     const documents: ImportedDocument[] = [];
 
     const visit = async (from: string, content: string): Promise<void> => {
@@ -99,11 +99,16 @@ export function createImportReader(
         visited.add(target);
         // Missing, unreadable, outside, and directory targets are skipped without failing.
         const file = await read(target);
-        if (file.status === "ok" && !texts.has(file.text)) {
-          texts.add(file.text);
-          documents.push({ path: target, text: file.text });
-          await visit(target, file.text);
+        if (file.status !== "ok") {
+          continue;
         }
+        const realPath = await fs.realPath(target);
+        if (realPath === undefined || reached.has(realPath)) {
+          continue;
+        }
+        reached.add(realPath);
+        documents.push({ path: target, text: file.text });
+        await visit(target, file.text);
       }
     };
 

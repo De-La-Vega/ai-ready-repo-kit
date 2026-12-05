@@ -87,6 +87,13 @@ export async function createNodeFs(rootPath: string): Promise<RepoFs> {
         await handle?.close();
       }
     },
+
+    async realPath(path: string): Promise<string | undefined> {
+      const located = await locate(path);
+      return located.status === "ok"
+        ? relative(root, located.path).split(sep).join("/")
+        : undefined;
+    },
   };
 }
 

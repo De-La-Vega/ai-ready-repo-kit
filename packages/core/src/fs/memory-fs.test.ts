@@ -136,6 +136,23 @@ describe("createMemoryFs links", () => {
     ]);
   });
 
+  it("resolves real paths through links inside the root", async () => {
+    await expect(fs.realPath("CLAUDE.md")).resolves.toBe("AGENTS.md");
+    await expect(fs.realPath(".claude/skills/review/SKILL.md")).resolves.toBe(
+      "shared/review/SKILL.md",
+    );
+    await expect(fs.realPath("./AGENTS.md")).resolves.toBe("AGENTS.md");
+    await expect(fs.realPath("")).resolves.toBe("");
+  });
+
+  it("has no real path for missing, outside, and cyclic entries", async () => {
+    await expect(fs.realPath("missing.md")).resolves.toBeUndefined();
+    await expect(fs.realPath("broken")).resolves.toBeUndefined();
+    await expect(fs.realPath("outside")).resolves.toBeUndefined();
+    await expect(fs.realPath("loop-a")).resolves.toBeUndefined();
+    await expect(fs.realPath("../AGENTS.md")).resolves.toBeUndefined();
+  });
+
   it("treats an outside link as unreadable", async () => {
     await expect(fs.readText("outside")).resolves.toEqual({ status: "unreadable" });
     await expect(fs.readDir("outside")).resolves.toEqual({ status: "unreadable" });

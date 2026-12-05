@@ -13,6 +13,7 @@ const countingFs = (tree: Record<string, MemoryNode>) => {
       return fs.readDir(path);
     },
     readText: (path) => fs.readText(path),
+    realPath: (path) => fs.realPath(path),
   };
   return { fs: counted, listed };
 };
