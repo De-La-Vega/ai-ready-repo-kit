@@ -14,17 +14,20 @@ const instructionPaths: readonly { readonly path: string; readonly followImports
 const skillsDirectory = ".claude/skills";
 const subagentsDirectory = ".claude/agents";
 
-/** Collects everything the rules need from the repository. Nested read failures never reject. */
+/**
+ * Collects everything the rules need from the repository. Fixed paths must match exactly,
+ * including case. Nested read failures never reject.
+ */
 export async function collectSnapshot(fs: RepoFs): Promise<RepoSnapshot> {
   const reader = createImportReader(fs);
   const [files, instructions, packageJson, makefile, settings, mcp, skills, subagents] =
     await Promise.all([
       walk(fs),
       collectInstructions(reader),
-      fs.readText("package.json"),
-      fs.readText("Makefile"),
-      fs.readText(".claude/settings.json"),
-      fs.readText(".mcp.json"),
+      reader.read("package.json"),
+      reader.read("Makefile"),
+      reader.read(".claude/settings.json"),
+      reader.read(".mcp.json"),
       collectSkills(fs),
       collectSubagents(fs),
     ]);

@@ -1,9 +1,11 @@
 import { codePlaceholder, parseMarkdown } from "../detect/markdown.js";
+import { createPathLookup } from "../fs/exact-path.js";
 import type { FileContent, RepoFs } from "../fs/repo-fs.js";
 import type { ImportedDocument } from "../types.js";
 
 /** Reads instruction files and follows their `@path` imports, reading each file at most once. */
 export interface ImportReader {
+  /** Reads a file whose path matches the repository exactly, including case. */
   read(path: string): Promise<FileContent>;
   /** The documents imported by a file, directly or indirectly, in depth-first import order. */
   importsOf(path: string, text: string): Promise<readonly ImportedDocument[]>;
@@ -58,12 +60,18 @@ export function resolveImportPath(fromFile: string, importPath: string): string 
 }
 
 export function createImportReader(fs: RepoFs): ImportReader {
+  const lookup = createPathLookup(fs);
   const reads = new Map<string, Promise<FileContent>>();
+
+  const readExact = async (path: string): Promise<FileContent> => {
+    const found = await lookup(path);
+    return found.status === "found" ? fs.readText(path) : { status: found.status };
+  };
 
   const read = (path: string): Promise<FileContent> => {
     let content = reads.get(path);
     if (content === undefined) {
-      content = fs.readText(path);
+      content = readExact(path);
       reads.set(path, content);
     }
     return content;
@@ -80,6 +88,12 @@ export function createImportReader(fs: RepoFs): ImportReader {
           continue;
         }
         visited.add(target);
+        // Like the walk, imports do not enter linked directories: a link to an ancestor would
+        // otherwise give the same file under ever longer paths.
+        const found = await lookup(target);
+        if (found.status === "found" && found.throughLinkedDirectory) {
+          continue;
+        }
         // Missing, unreadable, outside, and directory targets are skipped without failing.
         const file = await read(target);
         if (file.status === "ok") {

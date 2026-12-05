@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createMemoryFs } from "../fs/memory-fs.js";
-import type { RepoFs } from "../fs/repo-fs.js";
+import { joinPath, type RepoFs } from "../fs/repo-fs.js";
 import { collectSnapshot } from "./snapshot.js";
 
 describe("collectSnapshot", () => {
@@ -139,6 +139,44 @@ describe("collectSnapshot instructions", () => {
     expect(snapshot.instructions.map((file) => file.path)).toEqual(["AGENTS.md"]);
   });
 
+  it("does not follow imports through linked directories, such as a link to the root", async () => {
+    const fs = createMemoryFs({
+      "CLAUDE.md": "@self/CLAUDE.md\n@shared/rules.md\n@alias/rules.md",
+      self: { kind: "link", target: "" },
+      "shared/rules.md": "Rules",
+      alias: { kind: "link", target: "shared" },
+    });
+
+    const snapshot = await collectSnapshot(fs);
+
+    expect(snapshot.instructions[0]?.imports).toEqual([{ path: "shared/rules.md", text: "Rules" }]);
+  });
+
+  it("follows imports of linked files inside the root", async () => {
+    const fs = createMemoryFs({
+      "CLAUDE.md": "@rules.md",
+      "rules.md": { kind: "link", target: "docs/rules.md" },
+      "docs/rules.md": "Rules",
+    });
+
+    const snapshot = await collectSnapshot(fs);
+
+    expect(snapshot.instructions[0]?.imports).toEqual([{ path: "rules.md", text: "Rules" }]);
+  });
+
+  it("reads .claude/CLAUDE.md when .claude is a linked directory inside the root", async () => {
+    const fs = createMemoryFs({
+      "config/CLAUDE.md": "# Local",
+      ".claude": { kind: "link", target: "config" },
+    });
+
+    const snapshot = await collectSnapshot(fs);
+
+    expect(snapshot.instructions).toEqual([
+      { path: ".claude/CLAUDE.md", text: "# Local", imports: [] },
+    ]);
+  });
+
   it("reads CLAUDE.md through a link to AGENTS.md", async () => {
     const fs = createMemoryFs({
       "AGENTS.md": "# Agents",
@@ -174,6 +212,68 @@ describe("collectSnapshot instructions", () => {
       (path) => path.endsWith("CLAUDE.md") || path === "AGENTS.md",
     );
     expect(instructionReads.toSorted()).toEqual([".claude/CLAUDE.md", "AGENTS.md", "CLAUDE.md"]);
+  });
+});
+
+describe("collectSnapshot on a case-insensitive file system", () => {
+  // Paths match names regardless of case, as on default macOS volumes; listings keep real names.
+  const caseInsensitive = (memory: RepoFs): RepoFs => {
+    const realPath = async (path: string): Promise<string> => {
+      let real = "";
+      for (const name of path.split("/").filter((segment) => segment !== "")) {
+        const listing = await memory.readDir(real);
+        const match =
+          listing.status === "ok"
+            ? listing.entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+            : undefined;
+        real = joinPath(real, match?.name ?? name);
+      }
+      return real;
+    };
+    return {
+      readDir: async (path) => memory.readDir(await realPath(path)),
+      readText: async (path) => memory.readText(await realPath(path)),
+    };
+  };
+
+  it("ignores files whose names differ in case from the expected names", async () => {
+    const fs = caseInsensitive(
+      createMemoryFs({
+        "claude.md": "# Project",
+        "package.json": "{}",
+        makefile: "build:",
+        ".claude/settings.json": "{}",
+      }),
+    );
+
+    const snapshot = await collectSnapshot(fs);
+
+    expect(snapshot.files).toEqual([
+      ".claude/settings.json",
+      "claude.md",
+      "makefile",
+      "package.json",
+    ]);
+    expect(snapshot.instructions).toEqual([]);
+    expect(snapshot.makefile).toEqual({ status: "missing" });
+    expect(snapshot.packageJson).toEqual({ status: "ok", text: "{}" });
+    expect(snapshot.settings).toEqual({ status: "ok", text: "{}" });
+  });
+
+  it("skips imports whose case differs from the file on disk", async () => {
+    const fs = caseInsensitive(
+      createMemoryFs({ "CLAUDE.md": "@docs/rules.md", "docs/rules.md": "R" }),
+    );
+    const wrongCase = caseInsensitive(
+      createMemoryFs({ "CLAUDE.md": "@Docs/Rules.md", "docs/rules.md": "R" }),
+    );
+
+    await expect(collectSnapshot(fs)).resolves.toMatchObject({
+      instructions: [{ path: "CLAUDE.md", imports: [{ path: "docs/rules.md" }] }],
+    });
+    await expect(collectSnapshot(wrongCase)).resolves.toMatchObject({
+      instructions: [{ path: "CLAUDE.md", imports: [] }],
+    });
   });
 });
 
