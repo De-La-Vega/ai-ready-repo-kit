@@ -1,4 +1,4 @@
-import { parseMarkdown } from "../detect/markdown.js";
+import { codePlaceholder, parseMarkdown } from "../detect/markdown.js";
 import type { FileContent, RepoFs } from "../fs/repo-fs.js";
 import type { ImportedDocument } from "../types.js";
 
@@ -10,7 +10,8 @@ export interface ImportReader {
 }
 
 // `@path` at the start of a line or after whitespace; a space in a path is written as `\ `.
-const importPattern = /(?<=^|\s)@((?:\\ |\S)+)/g;
+// A path ends at whitespace or at inline code, which prose marks with the code placeholder.
+const importPattern = new RegExp(`(?<=^|\\s)@((?:\\\\ |[^\\s${codePlaceholder}])+)`, "g");
 const trailingPunctuation = /[.,;:!?)]+$/;
 const windowsAbsolutePath = /^[A-Za-z]:[\\/]/;
 

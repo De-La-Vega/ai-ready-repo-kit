@@ -11,9 +11,13 @@ export interface Section {
   readonly hasContent: boolean;
 }
 
+/** Stands for an inline code span in `prose`; it is neither whitespace nor part of a path. */
+export const codePlaceholder = "\u0000";
+
 /**
  * The parts of an instruction file that detection needs. The parser is line-based: it knows ATX
- * headings, fenced code, single-line inline code, backslash escapes, and HTML comments.
+ * headings, fenced code (at any indentation, so fences in list items count), single-line inline
+ * code, backslash escapes, and HTML comments.
  */
 export interface MarkdownDocument {
   /** True when the text contains nothing but whitespace and HTML comments. */
@@ -22,7 +26,10 @@ export interface MarkdownDocument {
   readonly sections: readonly Section[];
   /** Inline code spans and lines of fenced code, in document order. */
   readonly code: readonly string[];
-  /** For each line outside fenced code, its text without HTML comments; code spans become a space. */
+  /**
+   * For each line outside fenced code, its text without HTML comments; each code span becomes
+   * `codePlaceholder`.
+   */
   readonly prose: readonly string[];
 }
 
@@ -44,8 +51,10 @@ interface ScannedLine {
   readonly inComment: boolean;
 }
 
-const openingFencePattern = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const closingFencePattern = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const openingFencePattern = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+const closingFencePattern = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+const commentStartPattern = /^ {0,3}<!--/;
+const byteOrderMark = "\uFEFF";
 const headingPattern = /^ {0,3}(#{1,6})(?=[ \t]|$)(.*)$/;
 const closingSequencePattern = /(?:^|[ \t]+)#+$/;
 
@@ -56,7 +65,8 @@ export function parseMarkdown(text: string): MarkdownDocument {
   let fence: Fence | undefined;
   let inComment = false;
 
-  for (const line of text.split(/\r\n|\r|\n/)) {
+  const source = text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text;
+  for (const line of source.split(/\r\n|\r|\n/)) {
     if (fence !== undefined) {
       if (closesFence(line, fence)) {
         fence = undefined;
@@ -74,11 +84,13 @@ export function parseMarkdown(text: string): MarkdownDocument {
         continue;
       }
     }
+    // A line that starts or continues an HTML comment belongs to an HTML block, never a heading.
+    const inHtmlBlock = inComment || commentStartPattern.test(line);
     const scanned = scanLine(line, inComment);
     inComment = scanned.inComment;
     code.push(...scanned.code);
     prose.push(scanned.prose);
-    const heading = parseHeading(scanned.visible);
+    const heading = inHtmlBlock ? undefined : parseHeading(scanned.visible);
     lines.push(
       heading === undefined
         ? { kind: "text", blank: scanned.visible.trim() === "" }
@@ -164,7 +176,7 @@ function scanLine(line: string, startsInComment: boolean): ScannedLine {
       } else {
         code.push(codeSpanContent(line.slice(index + length, close)));
         visible += line.slice(index, close + length);
-        prose += " ";
+        prose += codePlaceholder;
       }
       index = close === -1 ? index + length : close + length;
       continue;
@@ -207,26 +219,24 @@ function codeSpanContent(raw: string): string {
   return padded ? raw.slice(1, -1) : raw;
 }
 
+/** Marks each section that has content, in one pass over a stack of open headings. */
 function collectSections(lines: readonly ParsedLine[]): Section[] {
-  const sections: Section[] = [];
-  lines.forEach((line, index) => {
-    if (line.kind !== "heading") {
-      return;
-    }
-    let hasContent = false;
-    for (const next of lines.slice(index + 1)) {
-      if (next.kind === "heading") {
-        if (next.heading.level <= line.heading.level) {
-          break;
-        }
-        continue;
+  const sections: { heading: Heading; hasContent: boolean }[] = [];
+  // Levels on the stack strictly increase, so it never holds more than six sections.
+  const open: { heading: Heading; hasContent: boolean }[] = [];
+  for (const line of lines) {
+    if (line.kind === "heading") {
+      while ((open.at(-1)?.heading.level ?? 0) >= line.heading.level) {
+        open.pop();
       }
-      if ((next.kind === "text" || next.kind === "code") && !next.blank) {
-        hasContent = true;
-        break;
+      const section = { heading: line.heading, hasContent: false };
+      sections.push(section);
+      open.push(section);
+    } else if (line.kind !== "fence" && !line.blank) {
+      for (const section of open) {
+        section.hasContent = true;
       }
     }
-    sections.push({ heading: line.heading, hasContent });
-  });
+  }
   return sections;
 }

@@ -30,6 +30,10 @@ describe("extractImportPaths", () => {
     expect(extractImportPaths(text)).toEqual([]);
   });
 
+  it("ignores @ right after inline code and ends a path at inline code", () => {
+    expect(extractImportPaths("`x`@docs/a.md and @b.md`x`")).toEqual(["b.md"]);
+  });
+
   it("does not follow ordinary Markdown links", () => {
     expect(extractImportPaths("[guide](docs/guide.md)")).toEqual([]);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseMarkdown } from "./markdown.js";
+import { codePlaceholder, parseMarkdown } from "./markdown.js";
 
 const headings = (text: string) =>
   parseMarkdown(text).sections.map(({ heading }) => [heading.level, heading.text]);
@@ -43,6 +43,16 @@ describe("parseMarkdown headings", () => {
 
   it("keeps inline code in the heading text", () => {
     expect(headings("## The `pnpm` scripts")).toEqual([[2, "The `pnpm` scripts"]]);
+  });
+
+  it("reads a heading on the first line after a byte order mark", () => {
+    expect(headings("\uFEFF# Overview\ntext")).toEqual([[1, "Overview"]]);
+  });
+
+  it("does not read a heading on a line that starts or continues an HTML comment", () => {
+    expect(headings("<!-- note --> # Hidden\n<!--\n--> # Also hidden\n# Shown")).toEqual([
+      [1, "Shown"],
+    ]);
   });
 
   it("accepts Windows and old Mac line endings", () => {
@@ -92,17 +102,32 @@ describe("parseMarkdown fenced code", () => {
     expect(document.code).toEqual(["# not a heading", "pnpm build"]);
   });
 
+  it("recognizes fences indented inside list items", () => {
+    const text = ["- step", "    - nested", "", "      ```", "      @docs/x.md", "      ```"].join(
+      "\n",
+    );
+
+    const document = parseMarkdown(text);
+
+    expect(document.code).toEqual(["      @docs/x.md"]);
+    expect(document.prose.join("\n")).not.toContain("@docs/x.md");
+  });
+
+  it("opens a fence after a byte order mark", () => {
+    expect(parseMarkdown("\uFEFF```\n# inside\n```").sections).toEqual([]);
+  });
+
   it("leaves fenced lines out of prose", () => {
     expect(parseMarkdown("before\n```\n@inside.md\n```\nafter").prose).toEqual(["before", "after"]);
   });
 });
 
 describe("parseMarkdown inline code", () => {
-  it("collects inline code spans and replaces them with a space in prose", () => {
+  it("collects inline code spans and replaces them with a placeholder in prose", () => {
     const document = parseMarkdown("Run `pnpm build` then `pnpm test`.");
 
     expect(document.code).toEqual(["pnpm build", "pnpm test"]);
-    expect(document.prose).toEqual(["Run   then  ."]);
+    expect(document.prose).toEqual([`Run ${codePlaceholder} then ${codePlaceholder}.`]);
   });
 
   it("matches runs of the same length and strips one padding space", () => {
@@ -152,7 +177,7 @@ describe("parseMarkdown HTML comments", () => {
     const document = parseMarkdown("`<!--` text");
 
     expect(document.code).toEqual(["<!--"]);
-    expect(document.prose).toEqual(["  text"]);
+    expect(document.prose).toEqual([`${codePlaceholder} text`]);
   });
 
   it("does not start a comment inside fenced code", () => {
@@ -190,6 +215,12 @@ describe("parseMarkdown sections", () => {
 
     expect(withCode.sections[0]?.hasContent).toBe(true);
     expect(emptyFence.sections[0]?.hasContent).toBe(false);
+  });
+
+  it("parses many headings in linear time", () => {
+    const document = parseMarkdown("#\n".repeat(200_000));
+
+    expect(document.sections).toHaveLength(200_000);
   });
 
   it("does not count a comment as content", () => {
