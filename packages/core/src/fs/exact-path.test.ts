@@ -30,57 +30,42 @@ describe("createPathLookup", () => {
   it("finds files at the root and in directories", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("CLAUDE.md")).resolves.toEqual({
-      status: "found",
-      throughLinkedDirectory: false,
-    });
-    await expect(lookup(".claude/settings.json")).resolves.toEqual({
-      status: "found",
-      throughLinkedDirectory: false,
-    });
+    await expect(lookup("CLAUDE.md")).resolves.toEqual("found");
+    await expect(lookup(".claude/settings.json")).resolves.toEqual("found");
   });
 
   it("requires names to match exactly, including case", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("claude.md")).resolves.toEqual({ status: "missing" });
-    await expect(lookup(".Claude/settings.json")).resolves.toEqual({ status: "missing" });
+    await expect(lookup("claude.md")).resolves.toEqual("missing");
+    await expect(lookup(".Claude/settings.json")).resolves.toEqual("missing");
   });
 
-  it("reports a path through a linked directory", async () => {
+  it("finds a path through a linked directory inside the root", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("alias/rules.md")).resolves.toEqual({
-      status: "found",
-      throughLinkedDirectory: true,
-    });
+    await expect(lookup("alias/rules.md")).resolves.toEqual("found");
   });
 
   it("finds a final entry of any kind, leaving reads to the RepoFs", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("alias")).resolves.toEqual({
-      status: "found",
-      throughLinkedDirectory: false,
-    });
-    await expect(lookup("outside")).resolves.toEqual({
-      status: "found",
-      throughLinkedDirectory: false,
-    });
+    await expect(lookup("alias")).resolves.toEqual("found");
+    await expect(lookup("outside")).resolves.toEqual("found");
   });
 
   it("reports paths below a file as missing", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("CLAUDE.md/x")).resolves.toEqual({ status: "missing" });
-    await expect(lookup("missing/x")).resolves.toEqual({ status: "missing" });
+    await expect(lookup("CLAUDE.md/x")).resolves.toEqual("missing");
+    await expect(lookup("missing/x")).resolves.toEqual("missing");
   });
 
   it("reports paths below outside links and unreadable directories as unreadable", async () => {
     const lookup = createPathLookup(createMemoryFs(tree));
 
-    await expect(lookup("outside/x.md")).resolves.toEqual({ status: "unreadable" });
-    await expect(lookup("locked/x.md")).resolves.toEqual({ status: "unreadable" });
+    await expect(lookup("outside/x.md")).resolves.toEqual("unreadable");
+    await expect(lookup("locked/x.md")).resolves.toEqual("unreadable");
   });
 
   it("lists each directory at most once", async () => {

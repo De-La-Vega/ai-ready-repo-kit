@@ -1,13 +1,16 @@
 import { codePlaceholder, parseMarkdown } from "../detect/markdown.js";
-import { createPathLookup } from "../fs/exact-path.js";
+import { createPathLookup, type PathLookup } from "../fs/exact-path.js";
 import type { FileContent, RepoFs } from "../fs/repo-fs.js";
 import type { ImportedDocument } from "../types.js";
 
-/** Reads instruction files and follows their `@path` imports, reading each file at most once. */
+/** Reads instruction files and follows their `@path` imports, reading each path at most once. */
 export interface ImportReader {
   /** Reads a file whose path matches the repository exactly, including case. */
   read(path: string): Promise<FileContent>;
-  /** The documents imported by a file, directly or indirectly, in depth-first import order. */
+  /**
+   * The documents imported by a file, directly or indirectly, in depth-first import order. A
+   * document with the same text as the file or an earlier document is skipped with its imports.
+   */
   importsOf(path: string, text: string): Promise<readonly ImportedDocument[]>;
 }
 
@@ -59,13 +62,15 @@ export function resolveImportPath(fromFile: string, importPath: string): string 
   return segments.length === 0 ? undefined : segments.join("/");
 }
 
-export function createImportReader(fs: RepoFs): ImportReader {
-  const lookup = createPathLookup(fs);
+export function createImportReader(
+  fs: RepoFs,
+  lookup: PathLookup = createPathLookup(fs),
+): ImportReader {
   const reads = new Map<string, Promise<FileContent>>();
 
   const readExact = async (path: string): Promise<FileContent> => {
     const found = await lookup(path);
-    return found.status === "found" ? fs.readText(path) : { status: found.status };
+    return found === "found" ? fs.readText(path) : { status: found };
   };
 
   const read = (path: string): Promise<FileContent> => {
@@ -79,6 +84,10 @@ export function createImportReader(fs: RepoFs): ImportReader {
 
   const importsOf = async (path: string, text: string): Promise<readonly ImportedDocument[]> => {
     const visited = new Set([path]);
+    // Text already collected. A path through a linked directory, such as a link to the root, can
+    // reach the same file under ever longer paths; skipping known text ends such cycles, because
+    // a repository holds finitely many distinct documents.
+    const texts = new Set([text]);
     const documents: ImportedDocument[] = [];
 
     const visit = async (from: string, content: string): Promise<void> => {
@@ -88,15 +97,10 @@ export function createImportReader(fs: RepoFs): ImportReader {
           continue;
         }
         visited.add(target);
-        // Like the walk, imports do not enter linked directories: a link to an ancestor would
-        // otherwise give the same file under ever longer paths.
-        const found = await lookup(target);
-        if (found.status === "found" && found.throughLinkedDirectory) {
-          continue;
-        }
         // Missing, unreadable, outside, and directory targets are skipped without failing.
         const file = await read(target);
-        if (file.status === "ok") {
+        if (file.status === "ok" && !texts.has(file.text)) {
+          texts.add(file.text);
           documents.push({ path: target, text: file.text });
           await visit(target, file.text);
         }

@@ -1,5 +1,6 @@
 import { parseMarkdown } from "../detect/markdown.js";
-import { joinPath, type RepoFs } from "../fs/repo-fs.js";
+import { createPathLookup, type PathLookup } from "../fs/exact-path.js";
+import { joinPath, type DirResult, type RepoFs } from "../fs/repo-fs.js";
 import type { InstructionFile, RepoSnapshot } from "../types.js";
 import { createImportReader, type ImportReader } from "./imports.js";
 import { compareCodeUnits, walk } from "./walk.js";
@@ -19,7 +20,8 @@ const subagentsDirectory = ".claude/agents";
  * including case. Nested read failures never reject.
  */
 export async function collectSnapshot(fs: RepoFs): Promise<RepoSnapshot> {
-  const reader = createImportReader(fs);
+  const lookup = createPathLookup(fs);
+  const reader = createImportReader(fs, lookup);
   const [files, instructions, packageJson, makefile, settings, mcp, skills, subagents] =
     await Promise.all([
       walk(fs),
@@ -28,8 +30,8 @@ export async function collectSnapshot(fs: RepoFs): Promise<RepoSnapshot> {
       reader.read("Makefile"),
       reader.read(".claude/settings.json"),
       reader.read(".mcp.json"),
-      collectSkills(fs),
-      collectSubagents(fs),
+      collectSkills(fs, lookup),
+      collectSubagents(fs, lookup),
     ]);
 
   return {
@@ -64,8 +66,8 @@ async function collectInstructions(
 }
 
 /** Paths of `.claude/skills/<name>/SKILL.md`; skill directories may be links inside the root. */
-async function collectSkills(fs: RepoFs): Promise<string[]> {
-  const listing = await fs.readDir(skillsDirectory);
+async function collectSkills(fs: RepoFs, lookup: PathLookup): Promise<string[]> {
+  const listing = await listExactDirectory(fs, lookup, skillsDirectory);
   if (listing.status !== "ok") {
     return [];
   }
@@ -85,8 +87,8 @@ async function collectSkills(fs: RepoFs): Promise<string[]> {
 }
 
 /** Paths of `.claude/agents/*.md`, without looking into subdirectories. */
-async function collectSubagents(fs: RepoFs): Promise<string[]> {
-  const listing = await fs.readDir(subagentsDirectory);
+async function collectSubagents(fs: RepoFs, lookup: PathLookup): Promise<string[]> {
+  const listing = await listExactDirectory(fs, lookup, subagentsDirectory);
   if (listing.status !== "ok") {
     return [];
   }
@@ -94,4 +96,14 @@ async function collectSubagents(fs: RepoFs): Promise<string[]> {
     .filter((entry) => entry.kind === "file" && entry.name.endsWith(".md"))
     .map((entry) => joinPath(subagentsDirectory, entry.name))
     .sort(compareCodeUnits);
+}
+
+/** Lists a fixed directory only when every segment of its path matches exactly, including case. */
+async function listExactDirectory(
+  fs: RepoFs,
+  lookup: PathLookup,
+  path: string,
+): Promise<DirResult> {
+  const found = await lookup(path);
+  return found === "found" ? fs.readDir(path) : { status: found };
 }

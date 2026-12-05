@@ -104,6 +104,21 @@ describe("createImportReader", () => {
     expect(imports.map((document) => document.path)).toEqual(["a.md", "b.md"]);
   });
 
+  it("skips a document whose text is already collected, with its imports", async () => {
+    const rootText = "# Root\n@copy.md\n@a.md\n@sub/a.md";
+    const fs = createMemoryFs({
+      "copy.md": rootText,
+      "a.md": "Same\n@c.md",
+      "c.md": "C",
+      "sub/a.md": "Same\n@c.md",
+      "sub/c.md": "Only reachable from the skipped copy",
+    });
+
+    const imports = await createImportReader(fs).importsOf("CLAUDE.md", rootText);
+
+    expect(imports.map((document) => document.path)).toEqual(["a.md", "c.md"]);
+  });
+
   it("follows a path with an escaped space", async () => {
     const fs = createMemoryFs({ "my notes.md": "Notes" });
 

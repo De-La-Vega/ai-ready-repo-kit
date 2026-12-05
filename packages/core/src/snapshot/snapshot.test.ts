@@ -139,17 +139,38 @@ describe("collectSnapshot instructions", () => {
     expect(snapshot.instructions.map((file) => file.path)).toEqual(["AGENTS.md"]);
   });
 
-  it("does not follow imports through linked directories, such as a link to the root", async () => {
+  it("follows imports through linked directories inside the root", async () => {
     const fs = createMemoryFs({
-      "CLAUDE.md": "@self/CLAUDE.md\n@shared/rules.md\n@alias/rules.md",
-      self: { kind: "link", target: "" },
-      "shared/rules.md": "Rules",
+      "config/CLAUDE.md": "# Local\n@rules.md",
+      "config/rules.md": "Rules",
+      "CLAUDE.md": "# Project\n@alias/guide.md",
+      "shared/guide.md": "Guide",
+      ".claude": { kind: "link", target: "config" },
       alias: { kind: "link", target: "shared" },
     });
 
     const snapshot = await collectSnapshot(fs);
 
-    expect(snapshot.instructions[0]?.imports).toEqual([{ path: "shared/rules.md", text: "Rules" }]);
+    expect(snapshot.instructions.map((file) => [file.path, file.imports])).toEqual([
+      ["CLAUDE.md", [{ path: "alias/guide.md", text: "Guide" }]],
+      [".claude/CLAUDE.md", [{ path: ".claude/rules.md", text: "Rules" }]],
+    ]);
+  });
+
+  it("ends cycles through a link to the root without repeating documents", async () => {
+    const fs = createMemoryFs({
+      "CLAUDE.md": "# Project\n@self/CLAUDE.md\n@docs/a.md\n@self/docs/a.md",
+      "docs/a.md": "A\n@../self/self/docs/a.md\n@../self/docs/b.md",
+      "docs/b.md": "B\n@../self/self/self/CLAUDE.md",
+      self: { kind: "link", target: "" },
+    });
+
+    const snapshot = await collectSnapshot(fs);
+
+    expect(snapshot.instructions[0]?.imports).toEqual([
+      { path: "docs/a.md", text: "A\n@../self/self/docs/a.md\n@../self/docs/b.md" },
+      { path: "self/docs/b.md", text: "B\n@../self/self/self/CLAUDE.md" },
+    ]);
   });
 
   it("follows imports of linked files inside the root", async () => {
@@ -273,6 +294,53 @@ describe("collectSnapshot on a case-insensitive file system", () => {
     });
     await expect(collectSnapshot(wrongCase)).resolves.toMatchObject({
       instructions: [{ path: "CLAUDE.md", imports: [] }],
+    });
+  });
+});
+
+describe("collectSnapshot fixed directories on a case-insensitive file system", () => {
+  // Paths match names regardless of case; listings keep real names.
+  const caseInsensitive = (memory: RepoFs): RepoFs => {
+    const realPath = async (path: string): Promise<string> => {
+      let real = "";
+      for (const name of path.split("/").filter((segment) => segment !== "")) {
+        const listing = await memory.readDir(real);
+        const match =
+          listing.status === "ok"
+            ? listing.entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+            : undefined;
+        real = joinPath(real, match?.name ?? name);
+      }
+      return real;
+    };
+    return {
+      readDir: async (path) => memory.readDir(await realPath(path)),
+      readText: async (path) => memory.readText(await realPath(path)),
+    };
+  };
+
+  it("ignores skills and subagents in directories whose names differ in case", async () => {
+    const fs = caseInsensitive(
+      createMemoryFs({
+        ".CLAUDE/skills/review/SKILL.md": "Review",
+        ".CLAUDE/Agents/reviewer.md": "Reviewer",
+      }),
+    );
+
+    await expect(collectSnapshot(fs)).resolves.toMatchObject({ skills: [], subagents: [] });
+  });
+
+  it("ignores subagents when only the agents directory differs in case", async () => {
+    const fs = caseInsensitive(
+      createMemoryFs({
+        ".claude/skills/review/SKILL.md": "Review",
+        ".claude/Agents/reviewer.md": "Reviewer",
+      }),
+    );
+
+    await expect(collectSnapshot(fs)).resolves.toMatchObject({
+      skills: [".claude/skills/review/SKILL.md"],
+      subagents: [],
     });
   });
 });

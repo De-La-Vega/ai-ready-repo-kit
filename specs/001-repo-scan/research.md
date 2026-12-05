@@ -37,12 +37,16 @@ behavior was checked in the [memory documentation](https://code.claude.com/docs/
 
 - **Decision**: Extract `@path` outside code, resolve it relative to the importing file, and read each
   file once. Support escaped spaces. Skip absolute paths, `~` paths, directories, missing files, and
-  targets outside the root. Parse each imported file as a separate document.
+  targets outside the root. Parse each imported file as a separate document. Paths must match
+  exactly, including case. Imports may pass through linked directories inside the root; a document
+  whose text equals one already collected is skipped together with its imports.
 - **Rationale**: This follows the documented syntax within FR-020 and keeps results independent of
-  the machine.
+  the machine. A link to an ancestor gives one file unlimited paths, but a repository has finitely
+  many distinct documents, so skipping known text ends such cycles.
 - **Alternatives considered**: Claude Code stops after four hops. FR-020 sets no depth limit and
-  reading each file once already guarantees termination, so no limit is added. A chain deeper than
-  four hops may therefore be credited although Claude Code does not load all of it.
+  the rules above already guarantee termination, so no limit is added. A chain deeper than four
+  hops may therefore be credited although Claude Code does not load all of it. Not entering linked
+  directories, as the walk does, would skip imports from a linked `.claude` directory.
 
 ## 5. Instruction parsing
 
