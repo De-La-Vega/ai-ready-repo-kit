@@ -48,7 +48,7 @@ section 1.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T008 [P] Define `RepoFs`, `DirEntry`, `DirResult`, and `FileContent` from contracts/core-api.md in `packages/core/src/fs/repo-fs.ts`
+- [x] T008 [P] Define `RepoFs`, `DirEntry`, `DirResult`, and `FileContent` from contracts/core-api.md in `packages/core/src/fs/repo-fs.ts`
 - [x] T009 [P] Implement `ScanError` and `ScanErrorCode` in `packages/core/src/errors.ts`, following data-model.md `ScanError.code` and data-model.md `ScanError.message`
 - [ ] T010 [P] Implement safe JSON object parsing in `packages/core/src/detect/json.ts`; errors never include file content (research.md section 7), and a leading byte order mark is accepted
 - [ ] T011 [P] Implement ATX headings, sections, fenced code, inline code, and HTML comment handling in `packages/core/src/detect/markdown.ts` per contracts/detection.md
