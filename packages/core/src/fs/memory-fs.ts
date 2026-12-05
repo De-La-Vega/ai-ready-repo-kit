@@ -20,11 +20,17 @@ export type MemoryNode =
 
 type Resolved =
   | { readonly status: "ok"; readonly path: string; readonly node: MemoryNode }
-  | { readonly status: "missing" | "outside" | "loop" };
+  | { readonly status: "missing" | "outside" | "loop" | "unreadable" };
+
+/** Counts links followed while resolving one path, across nested link targets. */
+interface LinkBudget {
+  hops: number;
+}
 
 const implicitDirectory: MemoryNode = { kind: "directory" };
 
-// Matches the usual operating system limit on links followed while resolving one path.
+// Matches the usual operating system limit on links followed while resolving one path, so a
+// path through a link to an ancestor (such as "self/self/.../a.md") fails like it does on disk.
 const maxLinkHops = 40;
 
 /** Creates a RepoFs over in-memory nodes, with the same link rules as the disk adapter. */
@@ -57,7 +63,7 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
   const nodeAt = (path: string): MemoryNode | undefined =>
     nodes.get(path) ?? (children.has(path) ? implicitDirectory : undefined);
 
-  const resolve = (path: string, hops: number): Resolved => {
+  const resolve = (path: string, budget: LinkBudget): Resolved => {
     const segments = normalize(path);
     if (segments === undefined) {
       return { status: "outside" };
@@ -71,10 +77,11 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
         return { status: "missing" };
       }
       if (typeof node !== "string" && node.kind === "link") {
-        if (hops >= maxLinkHops) {
+        budget.hops += 1;
+        if (budget.hops > maxLinkHops) {
           return { status: "loop" };
         }
-        const target = resolve(node.target, hops + 1);
+        const target = resolve(node.target, budget);
         if (target.status !== "ok") {
           return target;
         }
@@ -83,21 +90,27 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
       } else {
         current = candidate;
       }
-      if (index < segments.length - 1 && !isDirectory(node)) {
-        return { status: "missing" };
+      if (index < segments.length - 1) {
+        if (!isDirectory(node)) {
+          return { status: "missing" };
+        }
+        // Nothing below an unreadable directory can be reached, as with a directory without access.
+        if (isUnreadableDirectory(node)) {
+          return { status: "unreadable" };
+        }
       }
     }
     return node === undefined ? { status: "missing" } : { status: "ok", path: current, node };
   };
 
   const entryKind = (path: string): DirEntry["kind"] => {
-    const resolved = resolve(path, 0);
+    const resolved = resolve(path, { hops: 0 });
     return resolved.status === "ok" ? kindOf(resolved.node) : "other";
   };
 
   return {
     readDir(path: string): Promise<DirResult> {
-      const resolved = resolve(path, 0);
+      const resolved = resolve(path, { hops: 0 });
       if (resolved.status === "missing") {
         return Promise.resolve({ status: "missing" });
       }
@@ -108,7 +121,7 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
       if (!isDirectory(node)) {
         return Promise.resolve({ status: "missing" });
       }
-      if (typeof node !== "string" && node.kind === "directory" && node.unreadable === true) {
+      if (isUnreadableDirectory(node)) {
         return Promise.resolve({ status: "unreadable" });
       }
       const entries = [...(children.get(resolved.path) ?? [])].map((name): DirEntry => {
@@ -121,7 +134,7 @@ export function createMemoryFs(tree: Readonly<Record<string, MemoryNode>>): Repo
     },
 
     readText(path: string): Promise<FileContent> {
-      const resolved = resolve(path, 0);
+      const resolved = resolve(path, { hops: 0 });
       if (resolved.status === "missing") {
         return Promise.resolve({ status: "missing" });
       }
@@ -153,6 +166,10 @@ function normalize(path: string): string[] | undefined {
 
 function isDirectory(node: MemoryNode): boolean {
   return typeof node !== "string" && node.kind === "directory";
+}
+
+function isUnreadableDirectory(node: MemoryNode): boolean {
+  return typeof node !== "string" && node.kind === "directory" && node.unreadable === true;
 }
 
 function kindOf(node: MemoryNode): DirEntry["kind"] {

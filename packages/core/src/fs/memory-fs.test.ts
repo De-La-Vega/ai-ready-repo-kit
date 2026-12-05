@@ -77,6 +77,17 @@ describe("createMemoryFs directories", () => {
     await expect(fs.readDir("locked")).resolves.toEqual({ status: "unreadable" });
   });
 
+  it("cannot read anything below an unreadable directory", async () => {
+    const fs = createMemoryFs({
+      locked: { kind: "directory", unreadable: true },
+      "locked/a.md": "A",
+      "locked/sub/b.md": "B",
+    });
+
+    await expect(fs.readText("locked/a.md")).resolves.toEqual({ status: "unreadable" });
+    await expect(fs.readDir("locked/sub")).resolves.toEqual({ status: "unreadable" });
+  });
+
   it("lists an unreadable file as a file", async () => {
     const fs = createMemoryFs({ "secret.txt": { kind: "unreadable" } });
 
@@ -132,6 +143,18 @@ describe("createMemoryFs links", () => {
 
   it("treats a broken link as missing", async () => {
     await expect(fs.readText("broken")).resolves.toEqual({ status: "missing" });
+  });
+
+  it("limits links followed across one whole path, like the operating system", async () => {
+    const fs = createMemoryFs({ "a.md": "A", self: { kind: "link", target: "" } });
+
+    await expect(fs.readText(`${"self/".repeat(40)}a.md`)).resolves.toEqual({
+      status: "ok",
+      text: "A",
+    });
+    await expect(fs.readText(`${"self/".repeat(41)}a.md`)).resolves.toEqual({
+      status: "unreadable",
+    });
   });
 
   it("treats a cyclic link as unreadable", async () => {
