@@ -127,14 +127,48 @@ describe("parseMarkdown fenced code", () => {
     ["2) ```", "   ```"],
     ["- 1. ```", "     ```"],
   ])("recognizes a fence that starts on the list-marker line %j", (opening, closing) => {
-    const text = [opening, "  @example.md", closing, "", "# Overview", "Description"].join("\n");
+    const content = `${closing.replace(/[`~]+$/, "")}@example.md`;
+    const text = [opening, content, closing, "", "# Overview", "Description"].join("\n");
 
     const document = parseMarkdown(text);
 
-    expect(document.code).toEqual(["  @example.md"]);
+    expect(document.code).toEqual([content]);
     expect(document.sections).toEqual([
       { heading: { level: 1, text: "Overview" }, hasContent: true },
     ]);
+  });
+
+  it("ends an unclosed fence in a list item where the item ends", () => {
+    const text = ["- ```sh", "  echo example", "", "# Overview", "Description", "@real.md"].join(
+      "\n",
+    );
+
+    const document = parseMarkdown(text);
+
+    expect(document.code).toEqual(["  echo example", ""]);
+    expect(document.sections).toEqual([
+      { heading: { level: 1, text: "Overview" }, hasContent: true },
+    ]);
+    expect(document.prose).toContain("@real.md");
+  });
+
+  it("keeps lines indented to the list item's content inside its fence", () => {
+    const text = ["1. ```", "   # not a heading", "", "   still code", "   ```", "# Shown"].join(
+      "\n",
+    );
+
+    const document = parseMarkdown(text);
+
+    expect(document.code).toEqual(["   # not a heading", "", "   still code"]);
+    expect(headings(text)).toEqual([[1, "Shown"]]);
+  });
+
+  it("counts a tab as indentation to the next tab stop in a list item", () => {
+    expect(parseMarkdown("-\t```\n\t# code\n```").sections).toEqual([]);
+  });
+
+  it("still runs an unclosed fence outside a list to the end of the document", () => {
+    expect(parseMarkdown("```\ncode\n# not a heading").sections).toEqual([]);
   });
 
   it("does not treat a list item with inline code as a fence", () => {

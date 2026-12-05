@@ -41,6 +41,8 @@ type ParsedLine =
 interface Fence {
   readonly char: string;
   readonly length: number;
+  /** For a fence on a list-marker line, the column where the list item's content starts. */
+  readonly itemIndent: number | undefined;
 }
 
 interface ScannedLine {
@@ -52,7 +54,8 @@ interface ScannedLine {
 }
 
 // A fence may follow list markers on the same line, as in "- ```sh" or "1. ```".
-const openingFencePattern = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$/;
+const openingFencePattern = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*)(`{3,}|~{3,})(.*)$/;
+const leadingWhitespacePattern = /^[ \t]*/;
 const closingFencePattern = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const commentStartPattern = /^ {0,3}<!--/;
 const byteOrderMark = "\uFEFF";
@@ -68,6 +71,10 @@ export function parseMarkdown(text: string): MarkdownDocument {
 
   const source = text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text;
   for (const line of source.split(/\r\n|\r|\n/)) {
+    if (fence !== undefined && endsListItem(line, fence)) {
+      // An unclosed fence in a list item ends with the item; this line is read as Markdown.
+      fence = undefined;
+    }
     if (fence !== undefined) {
       if (closesFence(line, fence)) {
         fence = undefined;
@@ -111,16 +118,36 @@ export function parseMarkdown(text: string): MarkdownDocument {
 
 function openingFence(line: string): Fence | undefined {
   const match = openingFencePattern.exec(line);
-  const marker = match?.[1];
+  const prefix = match?.[1] ?? "";
+  const marker = match?.[2];
   if (marker === undefined) {
     return undefined;
   }
   const char = marker.charAt(0);
   // A backtick fence cannot have a backtick in its info string.
-  if (char === "`" && (match?.[2] ?? "").includes("`")) {
+  if (char === "`" && (match?.[3] ?? "").includes("`")) {
     return undefined;
   }
-  return { char, length: marker.length };
+  const itemIndent = prefix.trim() === "" ? undefined : columnWidth(prefix);
+  return { char, length: marker.length, itemIndent };
+}
+
+/** True when a non-blank line is indented less than the content of the fence's list item. */
+function endsListItem(line: string, fence: Fence): boolean {
+  if (fence.itemIndent === undefined || line.trim() === "") {
+    return false;
+  }
+  const indent = leadingWhitespacePattern.exec(line)?.[0] ?? "";
+  return columnWidth(indent) < fence.itemIndent;
+}
+
+/** The width of text in columns, with tab stops every four columns as in CommonMark. */
+function columnWidth(text: string): number {
+  let column = 0;
+  for (const char of text) {
+    column += char === "\t" ? 4 - (column % 4) : 1;
+  }
+  return column;
 }
 
 function closesFence(line: string, fence: Fence): boolean {
